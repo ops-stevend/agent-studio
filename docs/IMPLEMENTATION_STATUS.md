@@ -1,14 +1,15 @@
 # Implementation status
 
 SWARM-000 instructions and all SWARM-000–020 specifications are saved.
-SWARM-001 is implemented and independently accepted. The user has authorized continuous sequential implementation.
+SWARM-001 is implemented, independently accepted, and merged in PR#2 with passing GitHub CI.
+SWARM-002 domain implementation is in progress and under independent review. The user has authorized continuous sequential implementation.
 
 Implemented: **1/20**. Independently accepted: **1/20**. Completion: **5%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
 | SWARM-001     | Repository and development foundation | Complete    | Accepted |
-| SWARM-002     | Universal agent domain model          | Pending     | Pending  |
+| SWARM-002     | Universal agent domain model          | In review   | Pending  |
 | SWARM-003     | Persistence and versioning            | Pending     | Pending  |
 | SWARM-004     | Application shell                     | Pending     | Pending  |
 | SWARM-005     | Custom Agent Builder                  | Pending     | Pending  |
@@ -42,7 +43,8 @@ Implemented: **1/20**. Independently accepted: **1/20**. Completion: **5%**.
 
 ## Current handoff
 
-- Active milestone: SWARM-001; branch `feat/swarm-001-foundation`.
+- Active milestone: SWARM-002; branch `feat/swarm-002-domain`.
+- SWARM-001 PR#2 merged; its local and remote feature branches were deleted.
 - GitHub remote: `https://github.com/ops-stevend/agent-studio`.
 - User authorized continuing through all milestones without milestone pauses.
 - Node24.22.3 is installed temporarily at `/tmp/node-v24.22.3-linux-x64/bin`;
@@ -60,6 +62,9 @@ Implemented: **1/20**. Independently accepted: **1/20**. Completion: **5%**.
 - Independent review: `docs/reviews/SWARM-001-review-01.md`; ACCEPTED.
 - Final Chromium regression verification: `pnpm test:e2e --repeat-each=3`
   passed all six cases after correcting a StrictMode response-cancellation race.
-- No AI runtimes, domain implementation, database, or orchestration exist yet.
-- Next: merge the verified SWARM-001 branch after GitHub checks, delete it,
-  and implement SWARM-002. Perform the foundation checkpoint after SWARM-003.
+- Domain implementation now exists in `packages/domain`; no AI runtimes,
+  database, or orchestration exist yet.
+- SWARM-002 current root suite:65 tests passing; independent review in progress.
+  Shared modules: common, definitions, execution, lifecycle, schema-contracts,
+  serialization. Final docs/ADR/report and review remediation remain.
+- Next: complete SWARM-002 verification/review, push/merge/clean up, then SWARM-003. Perform the foundation checkpoint after SWARM-003.

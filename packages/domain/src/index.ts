@@ -1,2 +1,6 @@
-// Package boundary established by SWARM-001; functionality is scheduled separately.
-export {};
+export * from './common.js';
+export * from './definitions.js';
+export * from './execution.js';
+export * from './lifecycle.js';
+export * from './schema-contracts.js';
+export * from './serialization.js';
