@@ -1,6 +1,8 @@
 # Security and trust model
 
-Status: required controls, not implemented guarantees.
+Status: SWARM-001 implements loopback binding, environment validation, host and
+origin protection, Fetch Metadata checks, and structured logging redaction.
+Other controls below remain requirements for subsequent milestones.
 
 - Bind locally by default; constrain development CORS and protect local API origins.
   Single-user operation still requires protection from untrusted browser origins.

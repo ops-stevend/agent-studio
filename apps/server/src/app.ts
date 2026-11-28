@@ -1,0 +1,73 @@
+import { access } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
+import Fastify from 'fastify';
+import type { Logger } from 'pino';
+
+import { parseEnvironment, type ServerConfig } from './config.js';
+import { createLogger } from './logger.js';
+
+interface AppOptions {
+  config?: ServerConfig;
+  logger?: Logger;
+  staticRoot?: string;
+}
+
+export async function buildApp(options: AppOptions = {}) {
+  const config = options.config ?? parseEnvironment({});
+  const app = Fastify({
+    loggerInstance: options.logger ?? createLogger(config.LOG_LEVEL),
+    bodyLimit: 1024 * 1024,
+    trustProxy: false,
+    requestIdHeader: false,
+  });
+
+  // Fastify's default 404 message includes the full request URL, including query secrets.
+  app.setNotFoundHandler(async (_request, reply) => reply.code(404).send({ error: 'Not found' }));
+
+  app.addHook('onRequest', async (request, reply) => {
+    const host = request.headers.host;
+    let hostname: string;
+    try {
+      if (!host) throw new Error('Missing host');
+      const url = new URL(`http://${host}`);
+      const canonicalHost = url.host === host || host === `${url.hostname}:80`;
+      if (!canonicalHost || url.username || url.password) throw new Error('Invalid host');
+      hostname = url.hostname;
+    } catch {
+      return reply.code(403).send({ error: 'Host is not allowed' });
+    }
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) {
+      return reply.code(403).send({ error: 'Host is not allowed' });
+    }
+    const origin = request.headers.origin;
+    const sameOrigin = new URL(`http://${host}`).origin;
+    const developmentOrigin = config.NODE_ENV !== 'production' && origin === config.WEB_ORIGIN;
+    if (origin !== undefined && origin !== sameOrigin && !developmentOrigin) {
+      return reply.code(403).send({ error: 'Origin is not allowed' });
+    }
+    if (request.headers['sec-fetch-site'] === 'cross-site' && !developmentOrigin) {
+      return reply.code(403).send({ error: 'Cross-site request is not allowed' });
+    }
+  });
+
+  await app.register(cors, {
+    origin: config.NODE_ENV === 'production' ? false : config.WEB_ORIGIN,
+    methods: ['GET', 'HEAD'],
+    credentials: false,
+  });
+
+  app.get('/api/health', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { status: 'ok', service: 'swarm-studio', timestamp: new Date().toISOString() };
+  });
+
+  if (options.staticRoot) {
+    await access(join(options.staticRoot, 'index.html'));
+    await app.register(fastifyStatic, { root: options.staticRoot, index: ['index.html'] });
+  }
+
+  return app;
+}

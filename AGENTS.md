@@ -12,6 +12,10 @@ hardcoded engine roles.
 - Persist each specification in `docs/specs/` before implementing it. Implement
   one numbered milestone at a time; stop after that milestone unless the user
   explicitly authorizes continuing.
+- The user has explicitly authorized continuing through the entire implementation
+  roadmap without milestone pauses. Continue sequentially after verification and
+  review; stop only for a blocker requiring human interaction. Keep unresolved
+  criteria visible and never mark unverified work accepted.
 - Preserve working code and existing user changes.
 - The user has authorized frequent GitHub pushes, merging completed work into
   `main`, and deleting merged branches. Work on focused branches, push meaningful
