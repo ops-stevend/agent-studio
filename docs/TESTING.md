@@ -1,9 +1,15 @@
 # Testing
 
-Status: verification policy recorded; no test harness or application exists yet.
+Status: SWARM-001 Vitest, Playwright, and CI harness implemented.
 
-SWARM-001 establishes lint, typecheck, test, test:e2e, build, and CI commands.
-Do not report those commands as passing until they exist and have been run.
+Root commands: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`,
+and `pnpm build`. GitHub Actions runs all checks after frozen dependency installation.
+Use Node24 and pnpm12.23.0. See the root README for browser installation.
+
+SWARM-001 verification has passed 21 backend tests and two Chromium browser tests.
+The first browser test uses the actual backend and checks its returned timestamp;
+the second explicitly intercepts a failed network request, then restores the
+real backend and checks recovery. No live AI integration is claimed.
 
 Use Vitest for domain, repository, engine, runtime contract, and policy coverage;
 isolated temporary SQLite databases for persistence; and Playwright for browser

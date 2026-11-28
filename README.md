@@ -1,20 +1,74 @@
 # Swarm Studio
 
-A planned local-first platform for creating custom AI agents, assembling visual
-swarms, and executing and monitoring their work through managed runtimes.
+A local-first platform for creating custom AI agents, assembling visual swarms,
+and executing and monitoring their work through managed runtimes.
 
-**Status:** SWARM-000 instructions recorded. Implementation has not started.
-There is no runnable application, dependency installation command, or verified
-provider integration yet.
+**Current scope:** SWARM-001 foundation. The frontend checks the real local API.
+Agent creation, graph editing, persistence, and execution are later milestones;
+the shared packages currently establish boundaries only. No credentials are needed.
 
-The workspace directory is currently named `agent-studio`; the product name is
-Swarm Studio. No directory rename is required to begin.
+## Requirements and startup
 
-Start with [AGENTS.md](AGENTS.md), the
-[documentation index](docs/README.md), the
-[product requirements](docs/PRODUCT_REQUIREMENTS.md), and the
-[implementation status](docs/IMPLEMENTATION_STATUS.md).
+Use Node.js **24 LTS** (tested with 24.22.3) and **pnpm 12.23.0**. Install Node
+through your preferred version manager; `.node-version` records the tested version.
+Install the pinned package manager if needed:
 
-The next implementation task is
-[SWARM-001](docs/specs/SWARM-001-foundation.md). Its deliverables include the
-monorepo, development commands, health endpoint, tests, and CI.
+```sh
+npm install --global pnpm@12.23.0
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open **http://127.0.0.1:5173**. The API listens on **http://127.0.0.1:3001**.
+Both processes stop when you interrupt the root development command. The frontend
+proxies `/api` to the local backend. No `.env` file is required; `.env.example`
+documents optional overrides. To use it, copy it to `.env` at the repository root.
+Environment variables already set in the process take precedence.
+
+`HOST` must be a loopback address. `PORT` configures the backend; the frontend
+proxy reads these same address settings from the environment or root `.env`. `WEB_ORIGIN`
+must match the browser's development origin. Use the documented `127.0.0.1` URL.
+
+## Build and production startup
+
+```sh
+pnpm build
+pnpm start
+```
+
+Open **http://127.0.0.1:3001**. Production serves the compiled frontend and API
+from the same Fastify process, with same-origin access checks. `pnpm start` sets
+`NODE_ENV=production`; scripts currently target a POSIX shell. Build output is
+generated locally and excluded from Git. Development tooling must be installed
+to build; do not use a production-only dependency install before building.
+
+## Verification
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm exec playwright install --with-deps chromium
+pnpm test:e2e
+```
+
+The browser tests launch and stop their own development servers; ports 3001 and
+5173 must be free. Playwright's `--with-deps` setup targets supported Linux systems
+and may need administrator access for OS libraries. CI uses Ubuntu. Unsupported
+distributions may require equivalent libraries or an officially supported host.
+Tests cover actual health delivery plus separately labeled network-failure recovery.
+The foundation has no AI runtime, demo agents, or provider integration tests.
+
+## Workspace
+
+- `apps/web`: React/Vite interface.
+- `apps/server`: Fastify API and production static host.
+- `packages/{domain,engine,runtimes,tools,database,shared}`: package boundaries
+  for subsequent milestones.
+- `tests/e2e`: Playwright browser coverage.
+- `.github/workflows/ci.yml`: install, lint, types, unit tests, build, browser tests.
+
+Read [AGENTS.md](AGENTS.md), the [documentation index](docs/README.md), and the
+[implementation status](docs/IMPLEMENTATION_STATUS.md) for full requirements,
+progress, verification evidence, and the next bounded task.

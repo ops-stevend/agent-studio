@@ -1,33 +1,32 @@
 # Implementation status
 
-SWARM-000: master instructions acknowledged and recorded. No application code has
-been implemented. All SWARM-000–020 specifications and the review/remediation
-prompts are saved. SWARM-001 is ready for implementation.
+SWARM-000 instructions and all SWARM-000–020 specifications are saved.
+SWARM-001 is implemented and independently accepted. The user has authorized continuous sequential implementation.
 
-Implemented: **0/20**. Independently accepted: **0/20**. Completion: **0%**.
+Implemented: **1/20**. Independently accepted: **1/20**. Completion: **5%**.
 
-| Specification | Milestone | Implemented | Accepted |
-| --- | --- | --- | --- |
-| SWARM-001 | Repository and development foundation | Pending | Pending |
-| SWARM-002 | Universal agent domain model | Pending | Pending |
-| SWARM-003 | Persistence and versioning | Pending | Pending |
-| SWARM-004 | Application shell | Pending | Pending |
-| SWARM-005 | Custom Agent Builder | Pending | Pending |
-| SWARM-006 | Visual swarm canvas | Pending | Pending |
-| SWARM-007 | Typed connections and control nodes | Pending | Pending |
-| SWARM-008 | Communication policies and validation | Pending | Pending |
-| SWARM-009 | Durable execution engine | Pending | Pending |
-| SWARM-010 | Agent messaging and collaboration | Pending | Pending |
-| SWARM-011 | Runtime adapter framework | Pending | Pending |
-| SWARM-012 | OpenAI runtime | Pending | Pending |
-| SWARM-013 | Codex runtime | Pending | Pending |
-| SWARM-014 | Tool Registry and MCP | Pending | Pending |
-| SWARM-015 | Memory and Knowledge Hub | Pending | Pending |
-| SWARM-016 | Human approvals and safeguards | Pending | Pending |
-| SWARM-017 | Mission Control | Pending | Pending |
-| SWARM-018 | Reusable sub-swarms | Pending | Pending |
-| SWARM-019 | Functional reference swarms | Pending | Pending |
-| SWARM-020 | Release hardening and acceptance | Pending | Pending |
+| Specification | Milestone                             | Implemented | Accepted |
+| ------------- | ------------------------------------- | ----------- | -------- |
+| SWARM-001     | Repository and development foundation | Complete    | Accepted |
+| SWARM-002     | Universal agent domain model          | Pending     | Pending  |
+| SWARM-003     | Persistence and versioning            | Pending     | Pending  |
+| SWARM-004     | Application shell                     | Pending     | Pending  |
+| SWARM-005     | Custom Agent Builder                  | Pending     | Pending  |
+| SWARM-006     | Visual swarm canvas                   | Pending     | Pending  |
+| SWARM-007     | Typed connections and control nodes   | Pending     | Pending  |
+| SWARM-008     | Communication policies and validation | Pending     | Pending  |
+| SWARM-009     | Durable execution engine              | Pending     | Pending  |
+| SWARM-010     | Agent messaging and collaboration     | Pending     | Pending  |
+| SWARM-011     | Runtime adapter framework             | Pending     | Pending  |
+| SWARM-012     | OpenAI runtime                        | Pending     | Pending  |
+| SWARM-013     | Codex runtime                         | Pending     | Pending  |
+| SWARM-014     | Tool Registry and MCP                 | Pending     | Pending  |
+| SWARM-015     | Memory and Knowledge Hub              | Pending     | Pending  |
+| SWARM-016     | Human approvals and safeguards        | Pending     | Pending  |
+| SWARM-017     | Mission Control                       | Pending     | Pending  |
+| SWARM-018     | Reusable sub-swarms                   | Pending     | Pending  |
+| SWARM-019     | Functional reference swarms           | Pending     | Pending  |
+| SWARM-020     | Release hardening and acceptance      | Pending     | Pending  |
 
 ## SWARM-000 evidence
 
@@ -43,20 +42,24 @@ Implemented: **0/20**. Independently accepted: **0/20**. Completion: **0%**.
 
 ## Current handoff
 
-- Documentation checkpoint branch: `docs/project-context`.
+- Active milestone: SWARM-001; branch `feat/swarm-001-foundation`.
 - GitHub remote: `https://github.com/ops-stevend/agent-studio`.
-- The initially empty remote was bootstrapped with a `.gitkeep` root commit so a
-  branch-based documentation pull request could target `main`.
-- HTTPS shell pushes lack credentials; existing SSH authentication works. Use
-  `git@github.com:ops-stevend/agent-studio.git` for shell pushes/fetches or use
-  the connected GitHub tools. Do not add credentials to repository configuration.
-- Verification: 36 Markdown documents checked; all 21 specifications SWARM-000–020
-  present, local Markdown links resolve, expected specification sections exist,
-  and no trailing whitespace was found. No application test harness exists.
-- Independent documentation review found one ambiguous push/merge restriction;
-  clarified that it applies to future Swarm runtime agents. Repository development
-  follows the user's standing GitHub authorization.
-- Next action after merging and cleaning up the documentation branch: SWARM-001.
-
-Next: SWARM-001. Review the domain model and persistence after SWARM-003 before
-proceeding to the visual application.
+- User authorized continuing through all milestones without milestone pauses.
+- Node24.22.3 is installed temporarily at `/tmp/node-v24.22.3-linux-x64/bin`;
+  pnpm12.23.0 at `/tmp/swarm-toolchain/node_modules/.bin`. Add both to PATH
+  for local commands. System Node16 remains unchanged.
+- Playwright browsers: `/tmp/swarm-browsers`; set `PLAYWRIGHT_BROWSERS_PATH`
+  for browser tests on this workstation. Sandbox restrictions require elevated
+  execution for local sockets, browser processes, Git writes, and pnpm store locks.
+- HTTPS shell pushes lack credentials; existing GitHub SSH authentication works.
+  Push/fetch using `git@github.com:ops-stevend/agent-studio.git` or connected tools.
+- Verification passed: lint, strict types, production build, 24 unit tests,
+  two real Chromium E2E tests (one uses explicitly intercepted network failure),
+  clean-copy frozen offline dependency install, clean-copy full build, and
+  production HTTP startup on loopback without .env or credentials.
+- Independent review: `docs/reviews/SWARM-001-review-01.md`; ACCEPTED.
+- Final Chromium regression verification: `pnpm test:e2e --repeat-each=3`
+  passed all six cases after correcting a StrictMode response-cancellation race.
+- No AI runtimes, domain implementation, database, or orchestration exist yet.
+- Next: merge the verified SWARM-001 branch after GitHub checks, delete it,
+  and implement SWARM-002. Perform the foundation checkpoint after SWARM-003.

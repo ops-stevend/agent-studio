@@ -1,0 +1,31 @@
+import { fileURLToPath } from 'node:url';
+
+import { buildApp } from './app.js';
+import { loadEnvironment } from './config.js';
+
+async function start() {
+  const config = loadEnvironment();
+  const app = await buildApp({
+    config,
+    ...(config.NODE_ENV === 'production'
+      ? { staticRoot: fileURLToPath(new URL('../../web/dist', import.meta.url)) }
+      : {}),
+  });
+
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      void app.close().catch(() => {
+        process.exitCode = 1;
+      });
+    });
+  }
+  await app.listen({ host: config.HOST, port: config.PORT });
+}
+
+void start().catch(() => {
+  // Do not expose environment values or underlying startup errors in logs.
+  console.error(
+    'Swarm Studio could not start. Check configuration, build output, and port availability.',
+  );
+  process.exitCode = 1;
+});

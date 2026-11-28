@@ -1,0 +1,36 @@
+{
+  "name": "swarm-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24.0.0 <25",
+    "pnpm": ">=12.23.0 <13"
+  },
+  "scripts": {
+    "dev": "concurrently --kill-others --names api,web \"pnpm --filter @swarm-studio/server dev\" \"pnpm --filter @swarm-studio/web dev\"",
+    "build": "pnpm -r build",
+    "start": "NODE_ENV=production pnpm --filter @swarm-studio/server start",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.tooling.json --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.4",
+    "concurrently": "10.0.7",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

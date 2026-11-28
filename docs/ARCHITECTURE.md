@@ -1,11 +1,13 @@
 # Architecture
 
-Status: planned architecture from SWARM-000; no runtime implementation.
+Status: SWARM-001 application foundation implemented; domain and execution
+subsystems remain planned.
 
 The local-first, single-user application uses strict TypeScript, pnpm workspaces,
 React/Vite, XYFlow, Tailwind/shadcn, Zustand, TanStack Query, Fastify, SQLite/Drizzle,
-Zod/Ajv, SSE, Vitest, and Playwright. Dependency versions will be verified in
-SWARM-001. Provider interfaces will be verified when their adapters are implemented.
+Zod/Ajv, SSE, Vitest, and Playwright. Foundation dependency versions are pinned
+in the workspace manifests and lockfile. Provider interfaces will be verified
+when their adapters are implemented.
 
 ## Boundaries
 
@@ -27,3 +29,8 @@ SQLite is authoritative; browser storage is not the project database.
 
 Detailed runtime contracts, queue transactions, and API routes remain decisions
 for their numbered specifications. Record implementation decisions in `adr/`.
+
+SWARM-001 provides `/api/health`, environment validation, loopback hosting,
+origin/host checks, request logging with redaction, a React health page, and
+production static hosting. The six shared packages are explicit scaffolds.
+See [ADR 0001](adr/0001-foundation-toolchain.md).
