@@ -1,4 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -22,6 +25,7 @@ export default defineConfig({
       HOST: '127.0.0.1',
       PORT: '3001',
       WEB_ORIGIN: 'http://127.0.0.1:5173',
+      SWARM_DATABASE_PATH: join(tmpdir(), `swarm-e2e-${randomUUID()}`, 'studio.sqlite'),
     },
     timeout: 60_000,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 5_000 },

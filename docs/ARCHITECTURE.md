@@ -1,7 +1,7 @@
 # Architecture
 
 Status: SWARM-001 application foundation and SWARM-002 domain contracts
-implemented; persistence and execution services remain planned.
+implemented; SWARM-003 adds durable persistence. Execution services remain planned.
 
 The local-first, single-user application uses strict TypeScript, pnpm workspaces,
 React/Vite, XYFlow, Tailwind/shadcn, Zustand, TanStack Query, Fastify, SQLite/Drizzle,
@@ -27,12 +27,16 @@ in editable definitions. Control nodes execute safe deterministic declarations.
 The browser talks to the backend using REST snapshots and durable SSE updates.
 SQLite is authoritative; browser storage is not the project database.
 
-Detailed runtime contracts, queue transactions, and API routes remain decisions
+Detailed runtime contracts, scheduler claiming/lease transactions, and future API routes remain decisions
 for their numbered specifications. Record implementation decisions in `adr/`.
 
 SWARM-001 provides `/api/health`, environment validation, loopback hosting,
 origin/host checks, request logging with redaction, a React health page, and
 production static hosting. `packages/domain` now implements universal contracts,
 payload/schema validation, legal transitions, versioned serialization, and frozen
-run snapshots. Other shared packages remain explicit scaffolds.
+run snapshots. `packages/database` implements Drizzle/SQLite schema, checksummed
+migrations, definition/runtime/configuration repositories, transactional durable
+job/message/event storage, and safe backups. The actual Fastify host opens the
+database before listening and closes it during shutdown. Engine/runtime/tool
+packages remain explicit scaffolds.
 See [ADR 0001](adr/0001-foundation-toolchain.md).

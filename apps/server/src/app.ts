@@ -5,11 +5,13 @@ import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import type { Logger } from 'pino';
+import type { DatabaseContext } from '@swarm-studio/database';
 
 import { parseEnvironment, type ServerConfig } from './config.js';
 import { createLogger } from './logger.js';
 
 interface AppOptions {
+  database?: DatabaseContext;
   config?: ServerConfig;
   logger?: Logger;
   staticRoot?: string;
@@ -60,9 +62,12 @@ export async function buildApp(options: AppOptions = {}) {
   });
 
   app.get('/api/health', async (_request, reply) => {
+    if (options.database) options.database.sqlite.prepare('SELECT 1').get();
     reply.header('Cache-Control', 'no-store');
     return { status: 'ok', service: 'swarm-studio', timestamp: new Date().toISOString() };
   });
+
+  if (options.database) app.addHook('onClose', async () => options.database!.close());
 
   if (options.staticRoot) {
     await access(join(options.staticRoot, 'index.html'));

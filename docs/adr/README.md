@@ -6,5 +6,6 @@ such as `0001-decision-title.md`.
 
 - [0001: Foundation toolchain and hosting](0001-foundation-toolchain.md)
 - [0002: Universal domain contracts](0002-universal-domain-contracts.md)
+- [0003: SQLite persistence](0003-sqlite-persistence.md)
 
 The supplied overall architecture is recorded in `../ARCHITECTURE.md` and SWARM-000.
