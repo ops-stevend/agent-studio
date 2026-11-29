@@ -9,13 +9,16 @@
     "pnpm": ">=12.23.0 <13"
   },
   "scripts": {
-    "dev": "concurrently --kill-others --names api,web \"pnpm --filter @swarm-studio/server dev\" \"pnpm --filter @swarm-studio/web dev\"",
+    "dev": "pnpm build:packages && concurrently --kill-others --names api,web \"pnpm --filter @swarm-studio/server dev\" \"pnpm --filter @swarm-studio/web dev\"",
+    "build:packages": "pnpm -r --filter './packages/*' build",
     "build": "pnpm -r build",
     "start": "NODE_ENV=production pnpm --filter @swarm-studio/server start",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.tooling.json --noEmit",
-    "test": "vitest run",
+    "typecheck": "pnpm build:packages && pnpm -r typecheck && tsc -p tsconfig.tooling.json --noEmit",
+    "test": "pnpm build:packages && vitest run",
+    "db:migrate": "pnpm build:packages && pnpm --filter @swarm-studio/database db:migrate",
+    "db:backup": "pnpm build:packages && pnpm --filter @swarm-studio/database db:backup",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

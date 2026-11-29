@@ -11,3 +11,10 @@ test-results/
 .codex/
 .swarm/
 *.tsbuildinfo
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+/backups/

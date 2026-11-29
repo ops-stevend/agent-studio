@@ -2,7 +2,8 @@
 
 SWARM-000 instructions and all SWARM-000–020 specifications are saved.
 SWARM-001 is implemented, independently accepted, and merged in PR#2 with passing GitHub CI.
-SWARM-002 is implemented and independently accepted; PR#3 awaits final GitHub CI. The user has authorized continuous sequential implementation.
+SWARM-002 is implemented, independently accepted, and merged in PR#3 with passing CI.
+SWARM-003 persistence is implemented and undergoing independent review. The user has authorized continuous sequential implementation.
 
 Implemented: **2/20**. Independently accepted: **2/20**. Completion: **10%**.
 
@@ -10,7 +11,7 @@ Implemented: **2/20**. Independently accepted: **2/20**. Completion: **10%**.
 | ------------- | ------------------------------------- | ----------- | -------- |
 | SWARM-001     | Repository and development foundation | Complete    | Accepted |
 | SWARM-002     | Universal agent domain model          | Complete    | Accepted |
-| SWARM-003     | Persistence and versioning            | Pending     | Pending  |
+| SWARM-003     | Persistence and versioning            | In review   | Pending  |
 | SWARM-004     | Application shell                     | Pending     | Pending  |
 | SWARM-005     | Custom Agent Builder                  | Pending     | Pending  |
 | SWARM-006     | Visual swarm canvas                   | Pending     | Pending  |
@@ -43,7 +44,8 @@ Implemented: **2/20**. Independently accepted: **2/20**. Completion: **10%**.
 
 ## Current handoff
 
-- Active milestone: SWARM-002; branch `feat/swarm-002-domain`.
+- Active milestone: SWARM-003; branch `feat/swarm-003-persistence`.
+- SWARM-002 PR#3 merged; its local and remote branches were deleted.
 - SWARM-001 PR#2 merged; its local and remote feature branches were deleted.
 - GitHub remote: `https://github.com/ops-stevend/agent-studio`.
 - User authorized continuing through all milestones without milestone pauses.
@@ -62,8 +64,12 @@ Implemented: **2/20**. Independently accepted: **2/20**. Completion: **10%**.
 - Independent review: `docs/reviews/SWARM-001-review-01.md`; ACCEPTED.
 - Final Chromium regression verification: `pnpm test:e2e --repeat-each=3`
   passed all six cases after correcting a StrictMode response-cancellation race.
-- Domain implementation now exists in `packages/domain`; no AI runtimes,
-  database, or orchestration exist yet.
+- Domain contracts and SQLite persistence now exist; no AI runtimes or orchestration yet.
+- SWARM-003 implements 22 Drizzle/SQLite tables, immutable history triggers,
+  definition/runtime/config repositories, durable job/message/event transactions,
+  migration checksums, WAL-safe backups, and actual server DB startup.
+- SWARM-003 root tests:91 passing; full checks and independent review in progress.
+- Packages now build before dev/test/typecheck so clean checkouts resolve workspace declarations.
 - SWARM-002 current root suite: 67 tests passing; independent review ACCEPTED.
   Shared modules: common, definitions, execution, lifecycle, schema-contracts,
   serialization. Final docs/ADR/report and all three review corrections are complete.
@@ -71,4 +77,5 @@ Implemented: **2/20**. Independently accepted: **2/20**. Completion: **10%**.
   formatted file and final documentation are included in the final follow-up commit.
 - Previous subagents hit an account usage limit. Continue directly if delegation
   is unavailable; do not claim an independent review for future milestones without one.
-- Next: complete SWARM-002 verification/review, push/merge/clean up, then SWARM-003. Perform the foundation checkpoint after SWARM-003.
+- Next: finish SWARM-003 tests/review/docs, push/merge/cleanup, perform the
+  first-three-milestone architecture checkpoint, then SWARM-004 application shell.
