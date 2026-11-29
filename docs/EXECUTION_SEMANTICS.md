@@ -1,6 +1,7 @@
 # Execution semantics
 
-Status: requirements only; the execution engine is not implemented.
+Status: lifecycle and execution-record contracts implemented in SWARM-002;
+the execution engine itself is not implemented.
 
 Use durable event-driven orchestration supporting branching, concurrent agents,
 correlated inputs, persistent conversations, and bounded review cycles. Do not
@@ -25,3 +26,12 @@ repetition. Do not promise exactly-once external side effects.
 
 Detailed state machines and transactional boundaries will be specified and tested
 in SWARM-002, SWARM-003, and SWARM-009–011 before implementation claims.
+
+SWARM-002 exports frozen run, agent-session, and turn transition tables from
+`packages/domain/src/lifecycle.ts`. Runs distinguish created, queued, running,
+pausing, paused, waiting for input/approval, cancelling, cancelled, completed,
+failed, and interrupted. Sessions persist across individual completed turns.
+Terminal states have no outgoing transitions. Interrupted runs can be queued for
+explicit recovery; interrupted turns require reconciliation before completion,
+failure, or cancellation. These helpers validate state changes but do not yet
+schedule work, establish external outcomes, or persist transitions.

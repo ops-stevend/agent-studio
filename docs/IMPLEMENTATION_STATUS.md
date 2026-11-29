@@ -2,14 +2,14 @@
 
 SWARM-000 instructions and all SWARM-000–020 specifications are saved.
 SWARM-001 is implemented, independently accepted, and merged in PR#2 with passing GitHub CI.
-SWARM-002 domain implementation is in progress and under independent review. The user has authorized continuous sequential implementation.
+SWARM-002 is implemented and independently accepted; PR#3 awaits final GitHub CI. The user has authorized continuous sequential implementation.
 
-Implemented: **1/20**. Independently accepted: **1/20**. Completion: **5%**.
+Implemented: **2/20**. Independently accepted: **2/20**. Completion: **10%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
 | SWARM-001     | Repository and development foundation | Complete    | Accepted |
-| SWARM-002     | Universal agent domain model          | In review   | Pending  |
+| SWARM-002     | Universal agent domain model          | Complete    | Accepted |
 | SWARM-003     | Persistence and versioning            | Pending     | Pending  |
 | SWARM-004     | Application shell                     | Pending     | Pending  |
 | SWARM-005     | Custom Agent Builder                  | Pending     | Pending  |
@@ -64,7 +64,11 @@ Implemented: **1/20**. Independently accepted: **1/20**. Completion: **5%**.
   passed all six cases after correcting a StrictMode response-cancellation race.
 - Domain implementation now exists in `packages/domain`; no AI runtimes,
   database, or orchestration exist yet.
-- SWARM-002 current root suite:65 tests passing; independent review in progress.
+- SWARM-002 current root suite: 67 tests passing; independent review ACCEPTED.
   Shared modules: common, definitions, execution, lifecycle, schema-contracts,
-  serialization. Final docs/ADR/report and review remediation remain.
+  serialization. Final docs/ADR/report and all three review corrections are complete.
+- PR#3 early checkpoint CI failed formatting on contracts.test.ts; the corrected
+  formatted file and final documentation are included in the final follow-up commit.
+- Previous subagents hit an account usage limit. Continue directly if delegation
+  is unavailable; do not claim an independent review for future milestones without one.
 - Next: complete SWARM-002 verification/review, push/merge/clean up, then SWARM-003. Perform the foundation checkpoint after SWARM-003.

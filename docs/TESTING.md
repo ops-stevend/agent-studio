@@ -11,6 +11,13 @@ The first browser test uses the actual backend and checks its returned timestamp
 the second explicitly intercepts a failed network request, then restores the
 real backend and checks recovery. No live AI integration is claimed.
 
+SWARM-002 adds 43 domain tests, bringing the root suite to 67. Coverage includes
+universal role fixtures, strict definitions/defaults, distinct edge contracts,
+all execution entities, exhaustive lifecycle legality, schema safety/bounds,
+versioned serialization, exact version pins, reduced overrides, and deep snapshot
+immutability. Domain tests are also checked by TypeScript. Browser behavior is
+unchanged; full GitHub CI still runs its existing end-to-end suite.
+
 Use Vitest for domain, repository, engine, runtime contract, and policy coverage;
 isolated temporary SQLite databases for persistence; and Playwright for browser
 workflows. Cover meaningful acceptance behavior, authorization boundaries,

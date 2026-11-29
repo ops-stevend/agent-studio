@@ -1,7 +1,7 @@
 # Architecture
 
-Status: SWARM-001 application foundation implemented; domain and execution
-subsystems remain planned.
+Status: SWARM-001 application foundation and SWARM-002 domain contracts
+implemented; persistence and execution services remain planned.
 
 The local-first, single-user application uses strict TypeScript, pnpm workspaces,
 React/Vite, XYFlow, Tailwind/shadcn, Zustand, TanStack Query, Fastify, SQLite/Drizzle,
@@ -32,5 +32,7 @@ for their numbered specifications. Record implementation decisions in `adr/`.
 
 SWARM-001 provides `/api/health`, environment validation, loopback hosting,
 origin/host checks, request logging with redaction, a React health page, and
-production static hosting. The six shared packages are explicit scaffolds.
+production static hosting. `packages/domain` now implements universal contracts,
+payload/schema validation, legal transitions, versioned serialization, and frozen
+run snapshots. Other shared packages remain explicit scaffolds.
 See [ADR 0001](adr/0001-foundation-toolchain.md).

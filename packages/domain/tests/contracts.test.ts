@@ -92,7 +92,12 @@ describe('user-defined JSON Schema contracts', () => {
         return 'unsafe';
       },
     });
-    const customArray: unknown = Object.setPrototypeOf([], { toJSON() { calls++; return 'unsafe'; } });
+    const customArray: unknown = Object.setPrototypeOf([], {
+      toJSON() {
+        calls++;
+        return 'unsafe';
+      },
+    });
     expect(checkJsonBounds(accessor)).not.toEqual([]);
     expect(checkJsonBounds(serializer)).not.toEqual([]);
     expect(checkJsonBounds(customArray)).not.toEqual([]);
