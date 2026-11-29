@@ -1,23 +1,116 @@
 # Data model
 
-Status: requirements only; schemas and database are not implemented.
+Status: SWARM-002 contracts implemented in `packages/domain/src/`.
+SQLite repositories and migrations are next in SWARM-003.
 
-SWARM-002 will define AgentDefinition, PortDefinition, SwarmDefinition,
-AgentInstance, DataConnection, CommunicationChannel, SwarmRun, AgentSession,
-AgentTurn, Task, MessageEnvelope, Artifact, ApprovalRequest, ToolInvocation,
-ExecutionEvent, and UsageRecord.
+## Identifiers, versions, and instances
 
-Separate reusable definitions, graph instances, and runtime sessions. Published
-versions are immutable; runs pin exact swarm and agent versions. Draft writes use
-optimistic concurrency. Archival preserves historical execution references.
+IDs are opaque strings of 1–128 safe characters, with no filesystem/network meaning.
+UTC timestamps use ISO8601 with `Z`. Resolved validators and repositories enforce
+relationships between definition, version, node, run, session, and artifact IDs.
 
-Ports have stable identifiers and JSON Schema contracts. Messages have unique,
-correlation, causation, and run identifiers plus authenticated sender and recipient
-identities. Large payloads and files use validated artifact references.
+Agent/swarm definitions distinguish `state: draft` with mutable `revision` and null
+`versionId` from `state: published` with required `versionId` and `publishedAt`.
+The stable `id` identifies the reusable definition. Persistence must reject
+published writes and use optimistic concurrency for drafts; schemas alone cannot
+enforce stored immutability.
 
-SWARM-003 will add SQLite/Drizzle migrations and repositories, foreign keys, WAL,
-busy timeout, UTC timestamps, transactional writes, durable jobs, append-only events,
-indexes, and cursor pagination. Secrets use credential references.
+An agent instance has its own graph `id` and a definition reference
+`{definitionId, versionId}`. Multiple nodes can use the same version. Overrides
+permit names, appended instructions, port-ID input defaults, and reduced limits.
+They cannot patch grants, credentials, runtime identity, memory, or version refs.
+`createRunSnapshot` checks exact referenced ports/defaults, rejects increased
+limits, and prevents weakened required cost accounting.
 
-Backup and migration procedures will be documented and tested with the persistence
-implementation. No database exists to back up at this stage.
+Runs pin the swarm and exact per-node agent versions. Sessions belong to one
+run/node and retain an optional opaque provider mapping. Turns represent individual
+invocations: completing a turn does not complete its persistent session.
+
+## Definitions and typed graphs
+
+Agents include identity metadata, instructions, JSON runtime configuration,
+credential/workspace references, ports, tools, memory, activation, lifecycle, and
+limits. Engineering, research, and email fixtures use identical schemas.
+
+Ports have stable ID/name/direction, JSON Schema, required status, optional input
+default, cardinality, sensitivity, and optional semantic type. IDs are unique across
+an agent's ports; names are unique within each direction. Rename the display name
+without changing the ID. Cardinality describes delivery bundles; arrays are a
+separate data contract. Binary data uses artifact references, not raw byte objects.
+
+Data connections specify source/target node and port, delivery condition,
+activation, mapping, correlation, queue, and required semantics. Communication
+channels separately specify sender/recipient, message types, byte/count/rate
+limits, approval, activation, and optional payload schema. Data edges grant no
+conversational permission.
+
+Swarms contain agent nodes, control nodes, both edge types, exposed port bindings,
+execution policy, and canvas metadata. All seven controls have typed contracts:
+swarm input/output, router, join, transform, human approval, and end. Conditions
+and mappings are declarative. Cycles remain representable with finite policy limits.
+
+## Execution records
+
+| Entity          | Meaning and relationships                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| SwarmRun        | Swarm/per-node version pins, inputs/outputs, limits, lifecycle                                       |
+| AgentSession    | Run/node/version, runtime and persistent provider mapping                                            |
+| AgentTurn       | Session/run/node/task, sequence, correlation/causation, input/output                                 |
+| Task            | Objective, requirements, acceptance, assignee/requester, parent, artifacts, review/revisions/verdict |
+| MessageEnvelope | Unique/run/correlation/causation IDs, identities, type, JSON payload, delivery timestamps            |
+| Artifact        | Producer/run/task/session, MIME/size/checksum, managed storage key and provenance                    |
+| ApprovalRequest | Exact operation/parameters/fingerprint, requester, expiry, decision, consumption                     |
+| ToolInvocation  | Agent turn, tool version, arguments/result, approval, idempotency, status                            |
+| ExecutionEvent  | Run sequence, correlation/causation, actor, type/payload                                             |
+| UsageRecord     | Run/session/turn/tool context, actual/estimated/unavailable tokens and USD cost                      |
+
+Agent identities include run/session/node. Local schemas reject cross-run identities
+in messages, tasks, events, approvals, and artifacts. Shape validation does not
+authenticate senders; later services derive identity from execution context.
+Approval replay/digest enforcement, artifact access scopes, event sequence allocation,
+foreign keys, and usage aggregation belong to subsequent services. Model-facing
+artifact references expose ID/MIME/checksum; trusted storage uses managed object IDs.
+
+## Validation and serialization
+
+- `common.ts`: JSON values, IDs, references, policies, limits.
+- `definitions.ts`: strict definitions and local uniqueness/direction checks.
+- `execution.ts`: execution records and local relationship invariants.
+- `lifecycle.ts`: frozen run/session/turn transition tables and helpers.
+- `schema-contracts.ts`: JSON bounds, schema compilation, payload validation.
+- `serialization.ts`: bounded parsing, versioned envelopes, immutable snapshots.
+
+Use `parseEntity` or deserializers for untrusted input. Exported raw Zod schemas
+are for typed construction and do not replace boundary resource checks. Plain JSON
+permits finite primitives, ordinary arrays, and plain objects. Bytes, functions,
+getters, custom prototypes, sparse arrays, cycles, and undefined are rejected.
+Bounds: depth 64; 20,000 values; 128 KiB/schema; 1 MiB/payload; 4 MiB/entity or snapshot.
+Check both raw and default-expanded/wrapped data so successful serialization is
+readable under the same limits.
+
+Contracts use synchronous JSON Schema draft 2020-12, document-local refs, and
+standard `ajv-formats`. Reject external loading and `$async`. Never coerce, insert
+payload defaults, or remove properties. The compiler cache is limited to 64 schemas.
+Regexes run synchronously; there is no hard CPU-isolation guarantee for hostile
+patterns. Engine/runtime hardening must address that before claiming safe hostile
+schema execution.
+
+Entity envelopes use `format: swarm-studio`, `formatVersion: 1`, `kind`, and `value`.
+Reject unknown versions/kinds/fields. Snapshot envelopes use
+`swarm-studio-run-snapshot`, version 1. Snapshots require exact published agent
+pins, reject missing/duplicate/unrelated versions, clone and deeply freeze all data.
+Deserialization restores immutability. Editing source objects cannot alter a snapshot.
+
+## Ownership and persistence
+
+SWARM-002 enforces shapes, local invariants, defaults, legal transitions, bounded
+serialization, and snapshot immutability. SWARM-003 enforces foreign keys,
+immutable storage, optimistic revisions, and transactions. SWARM-007/008 resolve
+graph-wide port/runtime/tool compatibility, required inputs, terminal behavior,
+cycle bounds, and publish/run authorization. A structurally parsed graph is not
+automatically executable. SWARM-009 onward authenticate and enforce actions.
+
+SWARM-003 adds Drizzle/SQLite migrations, foreign keys, WAL, busy timeout, UTC
+records, transactional jobs/events, indexes, cursor pagination, and credential
+references. Backup/migration procedures will be verified with that implementation;
+no database exists yet.

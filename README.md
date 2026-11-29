@@ -3,9 +3,11 @@
 A local-first platform for creating custom AI agents, assembling visual swarms,
 and executing and monitoring their work through managed runtimes.
 
-**Current scope:** SWARM-001 foundation. The frontend checks the real local API.
-Agent creation, graph editing, persistence, and execution are later milestones;
-the shared packages currently establish boundaries only. No credentials are needed.
+**Current scope:** SWARM-001 application foundation and SWARM-002 domain contracts.
+The frontend checks the real local API. Agent/swarm schemas, lifecycle validation,
+serialization, and immutable snapshots are available in `packages/domain`.
+Agent editing UI, graph editing, persistence, and execution are later milestones.
+Other shared packages currently establish boundaries only. No credentials are needed.
 
 ## Requirements and startup
 
