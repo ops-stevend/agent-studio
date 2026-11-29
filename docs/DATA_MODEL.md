@@ -1,7 +1,6 @@
 # Data model
 
-Status: SWARM-002 contracts implemented in `packages/domain/src/`.
-SQLite repositories and migrations are next in SWARM-003.
+Status: SWARM-002 contracts and SWARM-003 SQLite repositories/migrations implemented.
 
 ## Identifiers, versions, and instances
 
@@ -67,8 +66,9 @@ and mappings are declarative. Cycles remain representable with finite policy lim
 Agent identities include run/session/node. Local schemas reject cross-run identities
 in messages, tasks, events, approvals, and artifacts. Shape validation does not
 authenticate senders; later services derive identity from execution context.
-Approval replay/digest enforcement, artifact access scopes, event sequence allocation,
-foreign keys, and usage aggregation belong to subsequent services. Model-facing
+Approval replay/digest enforcement, artifact access scopes, and usage aggregation
+belong to subsequent services. Event sequencing and foreign keys are implemented
+in SWARM-003. Model-facing
 artifact references expose ID/MIME/checksum; trusted storage uses managed object IDs.
 
 ## Validation and serialization
@@ -110,7 +110,31 @@ graph-wide port/runtime/tool compatibility, required inputs, terminal behavior,
 cycle bounds, and publish/run authorization. A structurally parsed graph is not
 automatically executable. SWARM-009 onward authenticate and enforce actions.
 
-SWARM-003 adds Drizzle/SQLite migrations, foreign keys, WAL, busy timeout, UTC
-records, transactional jobs/events, indexes, cursor pagination, and credential
-references. Backup/migration procedures will be verified with that implementation;
-no database exists yet.
+SWARM-003 implements the following persistence boundaries:
+
+- Definitions have mutable owner rows and separate immutable published versions.
+  Publishing clears the draft and increments the owner revision; editing a version
+  creates a fresh draft revision. Archive/draft deletion preserves the owner and
+  history. Version history pages sort by version ID; timestamps remain recorded.
+- Published nodes, data connections, and communication grants are normalized and
+  immutable. Composite foreign keys bind exact agent and swarm versions.
+- Runs normalize per-node version pins, and their JSON pins must agree with those
+  records and the referenced swarm nodes. Pin/configuration mutation and REPLACE
+  are rejected by database triggers.
+- Runtime records have validated complete JSON and indexed reference/state columns.
+  Composite run/session/task/turn keys prevent cross-run execution orphans.
+  Mutable records use revision-based compare-and-swap updates.
+- Durable messages and optional activation jobs commit together. Jobs have durable
+  idempotency keys. Events allocate per-run sequence numbers transactionally and
+  reject updates, deletion, and replacement. Claiming/leases execute in SWARM-009.
+- Runtime/message history uses indexed canonical UTC timestamps and stable ID
+  cursors. Events use sequence cursors. Repository page sizes are bounded.
+- Registered workspaces are canonical paths. Application settings have a typed
+  schema and optimistic revision. Credential records hold protected-store locators
+  only; actual secret storage is SWARM-014.
+
+Connections enable foreign keys, recursive triggers, WAL, a five-second busy
+timeout, and FULL synchronous durability. The synchronous transaction wrapper
+supports nesting and rejects async callbacks/Promise results. SQLite migrations
+are checksummed and transactional. Backup/migration procedures are in
+[BACKUP_RECOVERY.md](BACKUP_RECOVERY.md).

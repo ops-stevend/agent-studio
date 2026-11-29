@@ -3,11 +3,13 @@
 A local-first platform for creating custom AI agents, assembling visual swarms,
 and executing and monitoring their work through managed runtimes.
 
-**Current scope:** SWARM-001 application foundation and SWARM-002 domain contracts.
+**Current scope:** SWARM-001 foundation, SWARM-002 domain contracts, and SWARM-003 persistence.
 The frontend checks the real local API. Agent/swarm schemas, lifecycle validation,
 serialization, and immutable snapshots are available in `packages/domain`.
-Agent editing UI, graph editing, persistence, and execution are later milestones.
-Other shared packages currently establish boundaries only. No credentials are needed.
+Agent/swarm definitions and execution records now persist in local SQLite through
+repositories. The server opens and migrates the database on startup. Agent editing
+UI, graph editing, and actual agent execution are later milestones. Other shared
+packages currently establish boundaries only. No credentials are needed.
 
 ## Requirements and startup
 
@@ -26,6 +28,11 @@ Both processes stop when you interrupt the root development command. The fronten
 proxies `/api` to the local backend. No `.env` file is required; `.env.example`
 documents optional overrides. To use it, copy it to `.env` at the repository root.
 Environment variables already set in the process take precedence.
+
+The database defaults to `.swarm/studio.sqlite` at the repository root. Set
+`SWARM_DATABASE_PATH` in root `.env` to change it. Repository and database CLI paths
+resolve relative to the repository root. Development and test commands first build
+shared packages so a clean checkout has their declarations and runtime modules.
 
 `HOST` must be a loopback address. `PORT` configures the backend; the frontend
 proxy reads these same address settings from the environment or root `.env`. `WEB_ORIGIN`
@@ -70,6 +77,17 @@ The foundation has no AI runtime, demo agents, or provider integration tests.
   for subsequent milestones.
 - `tests/e2e`: Playwright browser coverage.
 - `.github/workflows/ci.yml`: install, lint, types, unit tests, build, browser tests.
+
+## Database maintenance
+
+```sh
+pnpm db:migrate
+pnpm db:backup backups/studio-backup.sqlite
+```
+
+Backups use SQLite's online backup mechanism and refuse to overwrite a destination
+or create a backup from a missing source. Read the
+[backup and recovery guide](docs/BACKUP_RECOVERY.md) before restoring files.
 
 Read [AGENTS.md](AGENTS.md), the [documentation index](docs/README.md), and the
 [implementation status](docs/IMPLEMENTATION_STATUS.md) for full requirements,

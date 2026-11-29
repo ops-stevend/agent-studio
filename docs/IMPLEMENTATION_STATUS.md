@@ -3,15 +3,15 @@
 SWARM-000 instructions and all SWARM-000–020 specifications are saved.
 SWARM-001 is implemented, independently accepted, and merged in PR#2 with passing GitHub CI.
 SWARM-002 is implemented, independently accepted, and merged in PR#3 with passing CI.
-SWARM-003 persistence is implemented and undergoing independent review. The user has authorized continuous sequential implementation.
+SWARM-003 persistence is implemented and independently accepted; PR#4 awaits final CI/merge. The user has authorized continuous sequential implementation.
 
-Implemented: **2/20**. Independently accepted: **2/20**. Completion: **10%**.
+Implemented: **3/20**. Independently accepted: **3/20**. Completion: **15%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
 | SWARM-001     | Repository and development foundation | Complete    | Accepted |
 | SWARM-002     | Universal agent domain model          | Complete    | Accepted |
-| SWARM-003     | Persistence and versioning            | In review   | Pending  |
+| SWARM-003     | Persistence and versioning            | Complete    | Accepted |
 | SWARM-004     | Application shell                     | Pending     | Pending  |
 | SWARM-005     | Custom Agent Builder                  | Pending     | Pending  |
 | SWARM-006     | Visual swarm canvas                   | Pending     | Pending  |
@@ -68,7 +68,10 @@ Implemented: **2/20**. Independently accepted: **2/20**. Completion: **10%**.
 - SWARM-003 implements 22 Drizzle/SQLite tables, immutable history triggers,
   definition/runtime/config repositories, durable job/message/event transactions,
   migration checksums, WAL-safe backups, and actual server DB startup.
-- SWARM-003 root tests:91 passing; full checks and independent review in progress.
+- SWARM-003 root tests: 93 passing, including26 database cases; strict types,
+  production build, and two Chromium tests pass. Independent review ACCEPTED.
+- PR#4 checkpoint CI found formatting in the review report; final formatter output
+  will be pushed with final documentation before merge.
 - Packages now build before dev/test/typecheck so clean checkouts resolve workspace declarations.
 - SWARM-002 current root suite: 67 tests passing; independent review ACCEPTED.
   Shared modules: common, definitions, execution, lifecycle, schema-contracts,

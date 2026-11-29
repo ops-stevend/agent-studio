@@ -4,6 +4,12 @@ Status: SWARM-001 implements loopback binding, environment validation, host and
 origin protection, Fetch Metadata checks, and structured logging redaction.
 Other controls below remain requirements for subsequent milestones.
 
+SWARM-003 adds mode0600 database/backup files, private newly created directories,
+foreign keys, immutable history/pin triggers, optimistic revisions, transactional
+routing, and strict credential-reference/settings schemas. Database, WAL, and
+backup files are ignored by Git. Actual credential-secret storage and runtime
+permission enforcement are still later work.
+
 - Bind locally by default; constrain development CORS and protect local API origins.
   Single-user operation still requires protection from untrusted browser origins.
 - Deny tools and conversational communication by default. Data edges authorize only

@@ -18,6 +18,14 @@ versioned serialization, exact version pins, reduced overrides, and deep snapsho
 immutability. Domain tests are also checked by TypeScript. Browser behavior is
 unchanged; full GitHub CI still runs its existing end-to-end suite.
 
+SWARM-003 brings the root suite to 93 tests, including 26 isolated SQLite cases.
+Tests exercise reopen durability, raw SQL immutable-history guards (including
+REPLACE), cross-run foreign keys, exact version pins, stale writers on separate
+connections, transaction rollback, cursor pagination, migration rollback/checksums,
+WAL-safe backups, metadata-only credentials, and actual CLI `.env` path resolution.
+Browser tests use a unique temporary database instead of the user's project data.
+The actual scheduler and provider integrations remain unimplemented.
+
 Use Vitest for domain, repository, engine, runtime contract, and policy coverage;
 isolated temporary SQLite databases for persistence; and Playwright for browser
 workflows. Cover meaningful acceptance behavior, authorization boundaries,

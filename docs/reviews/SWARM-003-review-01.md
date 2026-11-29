@@ -70,15 +70,15 @@ All four reproduced findings are resolved:
 
 Final independent command: `pnpm exec vitest run packages/database/tests` — **5 files, 26 tests passed**, start 19:02:37, duration 3.46 s. An intermediate rerun caught six queue fixture failures after the new pin invariant; these were corrected by supplying the published graph nodes, and the complete final suite passed.
 
-| SWARM-003 acceptance criterion | Independent evidence |
-| --- | --- |
-| Definitions survive restarts | Definition close/reopen tests |
-| Published versions cannot be mutated | Frozen reads, update/delete/replacement guards and tests |
-| Historical runs retain exact references | Snapshot validation, source-edit/archive/reopen tests, pin mutation probes |
-| Fresh database migrations work | All temporary DB tests and actual CLI migration test |
-| Stale concurrent updates conflict | Separate-connection definition/runtime CAS tests |
-| Multi-record operations roll back | Publication, runtime, and routed-message/job rollback tests |
-| Referential integrity prevents orphaned execution records | Composite same-run foreign keys, missing/cross-run tests, pin validation trigger |
-| Database and existing tests pass | Database 26/26 independently passed; existing workspace suite is lead-owned and must pass before milestone acceptance |
+| SWARM-003 acceptance criterion                            | Independent evidence                                                                                                  |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Definitions survive restarts                              | Definition close/reopen tests                                                                                         |
+| Published versions cannot be mutated                      | Frozen reads, update/delete/replacement guards and tests                                                              |
+| Historical runs retain exact references                   | Snapshot validation, source-edit/archive/reopen tests, pin mutation probes                                            |
+| Fresh database migrations work                            | All temporary DB tests and actual CLI migration test                                                                  |
+| Stale concurrent updates conflict                         | Separate-connection definition/runtime CAS tests                                                                      |
+| Multi-record operations roll back                         | Publication, runtime, and routed-message/job rollback tests                                                           |
+| Referential integrity prevents orphaned execution records | Composite same-run foreign keys, missing/cross-run tests, pin validation trigger                                      |
+| Database and existing tests pass                          | Database 26/26 independently passed; existing workspace suite is lead-owned and must pass before milestone acceptance |
 
 No unresolved persistence review findings remain. Full milestone acceptance still requires the lead's complete workspace checks and final documentation. Next specification: SWARM-004.
