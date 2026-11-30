@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@swarm-studio/shared": "workspace:*",
     "@swarm-studio/database": "workspace:*",
     "@fastify/cors": "11.4.3",
     "@fastify/static": "11.0.0",

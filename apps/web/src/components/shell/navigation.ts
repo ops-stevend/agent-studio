@@ -1,0 +1,77 @@
+import {
+  Bot,
+  Boxes,
+  Cable,
+  Database,
+  Gauge,
+  LayoutDashboard,
+  Network,
+  Settings2,
+  WandSparkles,
+} from 'lucide-react';
+
+export const navigation = [
+  {
+    path: '/',
+    label: 'Overview',
+    icon: LayoutDashboard,
+    group: 'Workspace',
+    description: 'Your local workspace at a glance.',
+  },
+  {
+    path: '/agents',
+    label: 'Agent Library',
+    icon: Bot,
+    group: 'Workspace',
+    description: 'Reusable definitions for any kind of work.',
+  },
+  {
+    path: '/agents/new',
+    label: 'Agent Builder',
+    icon: WandSparkles,
+    group: 'Workspace',
+    description: 'Shape an agent’s instructions, capabilities, and typed interfaces.',
+  },
+  {
+    path: '/swarms',
+    label: 'Swarm Library',
+    icon: Boxes,
+    group: 'Workspace',
+    description: 'Versioned teams built from reusable agents.',
+  },
+  {
+    path: '/studio',
+    label: 'Swarm Studio',
+    icon: Network,
+    group: 'Workspace',
+    description: 'Compose agents and define how they collaborate.',
+  },
+  {
+    path: '/mission-control',
+    label: 'Mission Control',
+    icon: Gauge,
+    group: 'Resources',
+    description: 'Follow runs, approvals, and execution events.',
+  },
+  {
+    path: '/tools',
+    label: 'Tool Registry',
+    icon: Cable,
+    group: 'Resources',
+    description: 'Manage the capabilities available to your agents.',
+  },
+  {
+    path: '/knowledge',
+    label: 'Knowledge Hub',
+    icon: Database,
+    group: 'Resources',
+    description: 'Organize the knowledge your agents can access.',
+  },
+  {
+    path: '/settings',
+    label: 'Settings',
+    icon: Settings2,
+    group: 'System',
+    description: 'Make this workspace your own.',
+  },
+] as const;

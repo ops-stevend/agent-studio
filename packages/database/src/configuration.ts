@@ -1,6 +1,8 @@
 import { realpathSync, statSync } from 'node:fs';
 import { IdSchema, UtcTimestampSchema, checkJsonBounds } from '@swarm-studio/domain';
 import { z } from 'zod';
+import { ApplicationSettingsSchema } from '@swarm-studio/shared';
+export { ApplicationSettingsSchema } from '@swarm-studio/shared';
 
 import type { DatabaseContext } from './connection.js';
 import { ConflictError, NotFoundError, ValidationError } from './errors.js';
@@ -22,12 +24,6 @@ export const CredentialReferenceSchema = z.strictObject({
   locator: IdSchema,
   createdAt: UtcTimestampSchema,
   updatedAt: UtcTimestampSchema,
-});
-export const ApplicationSettingsSchema = z.strictObject({
-  theme: z.enum(['dark', 'light']).default('dark'),
-  snapToGrid: z.boolean().default(true),
-  globalConcurrency: z.number().int().min(1).max(64).default(4),
-  defaultWorkspaceId: IdSchema.nullable().default(null),
 });
 export type Workspace = z.infer<typeof WorkspaceSchema>;
 export type CredentialReference = z.infer<typeof CredentialReferenceSchema>;
