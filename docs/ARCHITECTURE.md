@@ -3,6 +3,12 @@
 Status: SWARM-001 application foundation and SWARM-002 domain contracts
 implemented; SWARM-003 adds durable persistence. Execution services remain planned.
 
+SWARM-004 adds the routed React shell, Tailwind/Radix component system, actual
+dashboard/settings projections, TanStack Query server state, and UI-only Zustand
+layout preferences. Shared API contracts are reused in the browser and backend.
+Production deep links use a controlled HTML fallback; APIs/assets preserve 404s.
+See [ADR0004](adr/0004-application-shell-state.md).
+
 The local-first, single-user application uses strict TypeScript, pnpm workspaces,
 React/Vite, XYFlow, Tailwind/shadcn, Zustand, TanStack Query, Fastify, SQLite/Drizzle,
 Zod/Ajv, SSE, Vitest, and Playwright. Foundation dependency versions are pinned

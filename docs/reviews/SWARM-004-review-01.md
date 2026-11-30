@@ -2,9 +2,10 @@
 
 Date: 2026-11-28. Reviewer: independent application-shell review agent.
 
-Review status: source and independent targeted tests pass after the accessibility
-correction below. Final visual evidence and complete workspace checks are pending
-the lead's verification; milestone acceptance is not yet claimed here.
+Review status: **ACCEPTED** for SWARM-004. Both accessibility findings are
+resolved. Independent source review, screenshot inspection and targeted tests,
+plus the lead's attributed final workspace and Chromium results below, satisfy
+the application-shell acceptance criteria. No unresolved review findings remain.
 
 ## Scope
 
@@ -93,7 +94,7 @@ provider integration, which is outside this specification.
 - The root error boundary encloses the application providers. Reusable statuses,
   fields, tooltips, tables, dialogs, JSON viewer and notifications are implemented.
 
-## Visual inspection and remaining verification
+## Visual inspection and final verification
 
 Independently inspected the lead-generated Chromium screenshot artifacts
 `shell-1440.png` and `shell-390.png` under the dashboard viewport test output.
@@ -116,11 +117,25 @@ successful production build and actual built-server probe on port 3055. Browser
 execution is lead-owned; these results are attributed evidence, distinct from
 this reviewer's independent test run and screenshot inspection.
 
+After both accessibility corrections, the lead reports the final Chromium run
+passed **8/8 cases in 19.1s**. Coverage includes computed primary-button contrast
+in both themes, accessible narrow-screen controls, all routes, inspector resize,
+modal focus restoration, command navigation, persisted settings, actual API counts
+and four viewport widths. The lead also reports **112 unit tests passed**, full
+strict TypeScript checks including browser DOM tooling passed, and lint passed.
+These final browser and complete-workspace results are attributed to the lead;
+the 22-case focused rerun above was independently executed by this reviewer.
+
 The production build reports a 501.89 kB JavaScript chunk (154.14 kB gzip) and a
 Vite size warning. Route splitting as the editors grow is a documented future
 optimization; it does not block the shell's current acceptance criteria.
 
+The production build and built-server probe passed before the final CSS color
+token correction. The lead will repeat the production build in CI; that final
+CI result is not claimed here. The correction changes theme variables and their
+CSS uses only, and final Chromium verification exercised those colors.
+
 The lead exclusively owns browser execution and complete workspace checks to avoid
-competing servers or test-output writes. Final browser results after the R1 fix
-and final workspace verification remain pending. No Git mutations or
-implementation edits were performed by this reviewer.
+competing servers or test-output writes. No Git mutations or implementation edits
+were performed by this reviewer. The next specification is SWARM-005, Custom Agent
+Builder; future editors and execution remain explicitly unavailable in this shell.

@@ -4,16 +4,16 @@ SWARM-000 instructions and all SWARM-000–020 specifications are saved.
 SWARM-001 is implemented, independently accepted, and merged in PR#2 with passing GitHub CI.
 SWARM-002 is implemented, independently accepted, and merged in PR#3 with passing CI.
 SWARM-003 persistence is accepted and merged in PR#4 with passing CI.
-SWARM-004 application shell is in progress. The user has authorized continuous sequential implementation.
+SWARM-004 application shell is implemented and independently accepted; final GitHub CI/merge pending. The user has authorized continuous sequential implementation.
 
-Implemented: **3/20**. Independently accepted: **3/20**. Completion: **15%**.
+Implemented: **4/20**. Independently accepted: **4/20**. Completion: **20%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
 | SWARM-001     | Repository and development foundation | Complete    | Accepted |
 | SWARM-002     | Universal agent domain model          | Complete    | Accepted |
 | SWARM-003     | Persistence and versioning            | Complete    | Accepted |
-| SWARM-004     | Application shell                     | In progress | Pending  |
+| SWARM-004     | Application shell                     | Complete    | Accepted |
 | SWARM-005     | Custom Agent Builder                  | Pending     | Pending  |
 | SWARM-006     | Visual swarm canvas                   | Pending     | Pending  |
 | SWARM-007     | Typed connections and control nodes   | Pending     | Pending  |
@@ -52,16 +52,15 @@ Implemented: **3/20**. Independently accepted: **3/20**. Completion: **15%**.
   panels, keyboard/pointer inspector resize, console, reusable accessible controls,
   notifications, confirmation dialogs, global boundary, typed API/query/cache,
   UI-only editor preferences, and actual dashboard/settings endpoints.
-- Verification:112 root tests, strict types, lint pass. Seven Chromium cases passed
-  after responsive accessible-name correction; final eight-case suite adds actual
-  measured primary-button contrast in both themes and is running centrally.
+- Verification:112 root tests, strict types, lint pass. Final eight-case Chromium
+  suite passed19.1s including computed contrast in both themes and narrow accessible names.
 - Production dark dashboard/editor screenshots inspected at `/tmp/swarm-shell-dark.png`
   and `/tmp/swarm-shell-editor.png`; actual built server/deep link/resize probe passed.
 - Independent report `docs/reviews/SWARM-004-review-01.md`: source and visuals pass,
-  accessible-name and contrast findings resolved; final browser evidence pending.
+  accessible-name and contrast findings resolved; overall ACCEPTED.
 - Known nonblocking build warning: main JS chunk approximately502kB/154kB gzip;
   use route splitting as future editor modules grow. No threshold was weakened.
-- Final completion report/ADR/context docs, commit/push, CI, merge/cleanup remain.
+- Completion report/ADR0004/context docs finished; finalize docs push, CI and merge/cleanup.
 - Next: SWARM-005 Agent Builder and Library; metadata-only runtime/tool configuration
   must remain clearly distinct from actual adapters/invocations in later milestones.
 
