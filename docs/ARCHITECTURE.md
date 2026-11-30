@@ -9,6 +9,29 @@ layout preferences. Shared API contracts are reused in the browser and backend.
 Production deep links use a controlled HTML fallback; APIs/assets preserve 404s.
 See [ADR0004](adr/0004-application-shell-state.md).
 
+SWARM-005 adds the Agent Library and tabbed Agent Builder, backed by actual
+Fastify routes and SQLite definitions. `packages/shared/agent-api` owns the
+resource, request, catalog, and diagnostic contracts. The agent editor loads as
+a route module; the shell's smaller contracts remain separate from agent/Ajv
+validation imports. See [ADR0005](adr/0005-agent-builder-metadata.md) and the
+[usage guide](AGENT_BUILDER.md).
+
+The server builds the catalog from pure runtime/tool descriptors, registered
+workspace metadata, and credential reference IDs/provider labels. The default
+runtime is a provider-independent custom configuration profile; the default tool
+registry is empty. Descriptor support for model, workspace, or persistent-session
+fields describes editable configuration, independently of `executionAvailable: false`.
+Reasoning configuration is validated only when a descriptor declares its schema.
+There are no SDK calls, provider model lists, executors, or authorization grants
+implied by this catalog.
+
+The API validates bounded JSON and domain contracts, checks registered configuration
+schemas, and performs revision-based writes. Unknown runtime IDs remain editable
+through advanced JSON configuration. Unresolved tool versions and workspace or
+credential references produce warnings so imported definitions remain inspectable
+and their grants can be revoked. Later execution services must resolve references
+and enforce authorization before invocation.
+
 The local-first, single-user application uses strict TypeScript, pnpm workspaces,
 React/Vite, XYFlow, Tailwind/shadcn, Zustand, TanStack Query, Fastify, SQLite/Drizzle,
 Zod/Ajv, SSE, Vitest, and Playwright. Foundation dependency versions are pinned
@@ -43,6 +66,6 @@ payload/schema validation, legal transitions, versioned serialization, and froze
 run snapshots. `packages/database` implements Drizzle/SQLite schema, checksummed
 migrations, definition/runtime/configuration repositories, transactional durable
 job/message/event storage, and safe backups. The actual Fastify host opens the
-database before listening and closes it during shutdown. Engine/runtime/tool
-packages remain explicit scaffolds.
+database before listening and closes it during shutdown. The engine remains a
+scaffold; runtime/tool packages currently supply configuration metadata only.
 See [ADR 0001](adr/0001-foundation-toolchain.md).

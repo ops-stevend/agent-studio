@@ -33,8 +33,12 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
   const searchInput = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [resetOpen, setResetOpen] = useState(false);
-  const current = navigation.find((item) => item.path === location.pathname);
-  const contextual = location.pathname === '/studio' || location.pathname === '/agents/new';
+  const current = navigation.find(
+    (item) =>
+      item.path === location.pathname ||
+      (item.path === '/agents/new' && location.pathname.startsWith('/agents/')),
+  );
+  const contextual = location.pathname === '/studio';
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const openSearch = () => {
     setSearch('');

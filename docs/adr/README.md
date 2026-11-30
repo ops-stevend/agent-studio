@@ -8,5 +8,6 @@ such as `0001-decision-title.md`.
 - [0002: Universal domain contracts](0002-universal-domain-contracts.md)
 - [0003: SQLite persistence](0003-sqlite-persistence.md)
 - [0004: Application shell state](0004-application-shell-state.md)
+- [0005: Agent Builder metadata](0005-agent-builder-metadata.md)
 
 The supplied overall architecture is recorded in `../ARCHITECTURE.md` and SWARM-000.

@@ -1,10 +1,18 @@
 import type { z } from 'zod';
 
+export interface ApiDiagnostic {
+  severity: 'error' | 'warning';
+  code: string;
+  path: string;
+  message: string;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
     public readonly code = 'request_failed',
+    public readonly diagnostics: ApiDiagnostic[] = [],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -48,6 +56,7 @@ export async function apiRequest<T>(
     if (!response.ok) {
       let message = 'The request could not be completed.';
       let code = 'request_failed';
+      let diagnostics: ApiDiagnostic[] = [];
       if (payload && typeof payload === 'object' && 'error' in payload) {
         if (typeof payload.error === 'string') message = payload.error;
         else if (payload.error && typeof payload.error === 'object') {
@@ -55,9 +64,30 @@ export async function apiRequest<T>(
             message = payload.error.message;
           if ('code' in payload.error && typeof payload.error.code === 'string')
             code = payload.error.code;
+          if ('diagnostics' in payload.error && Array.isArray(payload.error.diagnostics)) {
+            diagnostics = payload.error.diagnostics.slice(0, 100).flatMap((item: unknown) => {
+              if (!item || typeof item !== 'object') return [];
+              const value = item as Record<string, unknown>;
+              if (
+                (value.severity !== 'error' && value.severity !== 'warning') ||
+                typeof value.code !== 'string' ||
+                typeof value.path !== 'string' ||
+                typeof value.message !== 'string'
+              )
+                return [];
+              return [
+                {
+                  severity: value.severity,
+                  code: value.code,
+                  path: value.path,
+                  message: value.message,
+                },
+              ];
+            });
+          }
         }
       }
-      throw new ApiError(message, response.status, code);
+      throw new ApiError(message, response.status, code, diagnostics);
     }
     const parsed = schema.safeParse(payload);
     if (!parsed.success)

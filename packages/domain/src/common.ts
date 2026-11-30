@@ -96,11 +96,45 @@ export const ArtifactReferenceSchema = z.strictObject({
 });
 export type ArtifactReference = z.infer<typeof ArtifactReferenceSchema>;
 export const PortAddressSchema = z.strictObject({ nodeId: IdSchema, portId: IdSchema });
-export const RuntimeConfigurationSchema = z.strictObject({
-  runtimeId: IdSchema,
-  model: z.string().min(1).optional(),
-  config: JsonObjectSchema.default({}),
-  credentialRef: IdSchema.nullable().default(null),
-  workspaceId: IdSchema.nullable().default(null),
-  timeoutMs: z.number().int().positive().default(120_000),
-});
+export const RuntimeConfigurationSchema = z
+  .strictObject({
+    runtimeId: IdSchema,
+    model: z.string().min(1).optional(),
+    config: JsonObjectSchema.default({}),
+    credentialRef: IdSchema.nullable().default(null),
+    workspaceId: IdSchema.nullable().default(null),
+    timeoutMs: z.number().int().positive().default(120_000),
+  })
+  .superRefine((runtime, ctx) => {
+    const forbidden = new Set([
+      'apikey',
+      'token',
+      'password',
+      'secret',
+      'accesstoken',
+      'refreshtoken',
+      'clientsecret',
+      'authorization',
+      'privatekey',
+      'credentials',
+    ]);
+    const visit = (value: JsonValue, path: (string | number)[]): void => {
+      if (value === null || typeof value !== 'object') return;
+      for (const [key, child] of Object.entries(value)) {
+        if (
+          forbidden.has(key.replace(/[-_\s]/g, '').toLowerCase()) &&
+          child !== null &&
+          child !== ''
+        )
+          ctx.addIssue({
+            code: 'custom',
+            path: ['config', ...path, key],
+            message:
+              'Store credential material in the credential store and use a credential reference',
+            params: { kind: 'credential_material' },
+          });
+        else visit(child, [...path, key]);
+      }
+    };
+    visit(runtime.config, []);
+  });

@@ -107,8 +107,8 @@ export function ModulePage({ path }: { path: string }) {
       <div className="module-footnote">
         <Construction size={15} />
         <p>
-          Agent creation and execution are not available yet. Your workspace data stays on this
-          machine.
+          Create agent definitions in the Agent Library. Execution is not available yet. Your
+          workspace data stays on this machine.
         </p>
         <Link to="/settings" aria-label="Open workspace settings">
           <ArrowUpRight size={16} />
