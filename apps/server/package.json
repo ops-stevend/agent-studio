@@ -18,6 +18,9 @@
     "dotenv": "18.0.10",
     "fastify": "5.12.8",
     "pino": "10.4.0",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@swarm-studio/domain": "workspace:*",
+    "@swarm-studio/runtimes": "workspace:*",
+    "@swarm-studio/tools": "workspace:*"
   }
 }

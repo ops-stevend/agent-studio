@@ -20,9 +20,13 @@ interface Owner {
   archived_at: string | null;
 }
 export interface DefinitionListOptions {
-  limit?: number;
-  cursor?: string;
-  includeArchived?: boolean;
+  limit?: number | undefined;
+  cursor?: string | undefined;
+  includeArchived?: boolean | undefined;
+  search?: string | undefined;
+  tag?: string | undefined;
+  state?: 'draft' | 'published' | undefined;
+  runtimeId?: string | undefined;
 }
 export interface DefinitionPage<T> {
   items: T[];
@@ -379,11 +383,40 @@ export class DefinitionRepository {
   }
   private list(kind: Kind, options: DefinitionListOptions): DefinitionPage<Definition> {
     const limit = pageLimit(options.limit);
+    // Project the same current value as get(): draft first, otherwise latest publication.
+    // Filter in SQL before applying the page limit so sparse matches remain pageable.
+    const filters: string[] = [];
+    const parameters: (string | number)[] = [options.cursor ?? ''];
+    if (!options.includeArchived) filters.push('archived_at IS NULL');
+    if (options.search) {
+      filters.push(
+        "(instr(lower(json_extract(value, '$.name')), lower(?)) > 0 OR instr(lower(json_extract(value, '$.description')), lower(?)) > 0)",
+      );
+      parameters.push(options.search, options.search);
+    }
+    if (options.tag) {
+      filters.push(
+        "EXISTS (SELECT 1 FROM json_each(current.value, '$.tags') AS tag WHERE tag.value = ?)",
+      );
+      parameters.push(options.tag);
+    }
+    if (options.state) {
+      filters.push("json_extract(value, '$.state') = ?");
+      parameters.push(options.state);
+    }
+    if (options.runtimeId) {
+      filters.push("json_extract(value, '$.runtime.runtimeId') = ?");
+      parameters.push(options.runtimeId);
+    }
+    parameters.push(limit + 1);
     const rows = this.context.sqlite
       .prepare(
-        `SELECT id FROM ${kind}_definitions d WHERE id > ? ${options.includeArchived ? '' : 'AND archived_at IS NULL'} AND (draft IS NOT NULL OR EXISTS (SELECT 1 FROM ${kind}_versions v WHERE v.definition_id = d.id)) ORDER BY id LIMIT ?`,
+        `WITH current AS (SELECT d.id, d.archived_at, COALESCE(d.draft,
+          (SELECT v.value FROM ${kind}_versions v WHERE v.definition_id = d.id ORDER BY v.created_at DESC, v.rowid DESC LIMIT 1)) AS value
+          FROM ${kind}_definitions d)
+         SELECT id FROM current WHERE id > ? AND value IS NOT NULL ${filters.map((filter) => `AND ${filter}`).join(' ')} ORDER BY id LIMIT ?`,
       )
-      .all(options.cursor ?? '', limit + 1) as { id: string }[];
+      .all(...parameters) as { id: string }[];
     const items = rows
       .slice(0, limit)
       .map((row) => this.get(kind, row.id, options.includeArchived ?? false));

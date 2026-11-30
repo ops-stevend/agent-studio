@@ -10,6 +10,32 @@ routing, and strict credential-reference/settings schemas. Database, WAL, and
 backup files are ignored by Git. Actual credential-secret storage and runtime
 permission enforcement are still later work.
 
+SWARM-005 validates bounded agent JSON at API boundaries, rejects invalid port
+schemas/defaults and duplicate port names/IDs, and uses optimistic revisions to
+prevent stale writes. Published versions remain protected by repository rules and
+database triggers. Import creates a new draft identity; it cannot overwrite an
+existing owner or published version. Agent routes use `Cache-Control: no-store`.
+
+Runtime configuration rejects inline credential material under conventional keys
+such as `apiKey`, `token`, `password`, `accessToken`, `authorization`, and
+`privateKey`, including nested objects and arrays. This check is scoped to runtime
+configuration: legitimate port schemas with `token` or `password` properties
+remain valid. API diagnostics avoid echoing submitted values. Export/read paths
+also reject stored definitions that fail the credential-material guard.
+
+This is a configuration guard, not protected secret storage or a general-purpose
+secret detector. Instructions, descriptions, and arbitrary custom key names are
+ordinary persisted text; never paste credentials there. The builder accepts
+opaque credential references and the catalog returns only their ID/provider/label
+metadata. Secret storage and runtime credential resolution remain future work.
+
+Runtime/tool descriptors confer no execution authority. The shipped tool catalog
+is empty, and all runtime descriptors explicitly report unavailable execution.
+Unresolved imported runtime IDs, tool versions, credential references, and workspace
+references produce configuration warnings so users can inspect and repair them.
+Future invocations must independently resolve registered capabilities and enforce
+permissions, resource scopes, budgets, and approvals outside model instructions.
+
 - Bind locally by default; constrain development CORS and protect local API origins.
   Single-user operation still requires protection from untrusted browser origins.
 - Deny tools and conversational communication by default. Data edges authorize only

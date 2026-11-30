@@ -11,6 +11,7 @@ and the current specification before starting work.
 - [Execution semantics](EXECUTION_SEMANTICS.md)
 - [Security and trust model](SECURITY.md)
 - [Testing and evidence policy](TESTING.md)
+- [Agent Builder guide](AGENT_BUILDER.md)
 - [Database backup and recovery](BACKUP_RECOVERY.md)
 - [Development, GitHub, and delegation workflow](DEVELOPMENT_WORKFLOW.md)
 - [Architecture decision records](adr/README.md)
@@ -45,5 +46,5 @@ summarize shared concerns; they do not replace the full acceptance criteria.
 | SWARM-019 | [Reference templates](specs/SWARM-019-templates.md)                         |
 | SWARM-020 | [Release audit](specs/SWARM-020-release.md)                                 |
 
-The repository is the durable handoff. All 20 implementation milestones remain
-pending until their behavior is built and verified.
+The repository is the durable handoff. Consult IMPLEMENTATION_STATUS.md for
+evidence-backed implementation and independent acceptance status.

@@ -107,11 +107,29 @@ export const AgentLifecycleConfigurationSchema = z.strictObject({
   completion: z.enum(['explicit', 'outputs_ready', 'turn_complete']).default('explicit'),
   onError: z.enum(['fail', 'pause']).default('fail'),
   idleTimeoutMs: z.number().int().positive().nullable().default(null),
+  retry: z
+    .strictObject({
+      /** Total attempts, including the initial attempt. */
+      maxAttempts: z.number().int().min(1).max(10).default(1),
+      initialDelayMs: z.number().int().min(0).max(3_600_000).default(1_000),
+      maxDelayMs: z.number().int().min(0).max(3_600_000).default(30_000),
+      backoff: z.enum(['fixed', 'exponential']).default('fixed'),
+    })
+    .superRefine((retry, ctx) => {
+      if (retry.maxDelayMs < retry.initialDelayMs)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['maxDelayMs'],
+          message: 'Maximum delay must be at least the initial delay',
+        });
+    })
+    .prefault({}),
 });
 const agentFields = {
   id: IdSchema,
   name: z.string().trim().min(1).max(200),
   description: z.string().default(''),
+  roleDescription: z.string().default(''),
   icon: z.string().min(1).nullable().default(null),
   tags: z.array(z.string().min(1)).default([]),
   systemInstructions: z.string().min(1),

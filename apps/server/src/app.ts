@@ -10,12 +10,15 @@ import type { DatabaseContext } from '@swarm-studio/database';
 import { parseEnvironment, type ServerConfig } from './config.js';
 import { createLogger } from './logger.js';
 import { registerShellApi } from './shell-api.js';
+import { registerAgentApi } from './agent-api.js';
+import type { AgentCatalog } from '@swarm-studio/shared/agent-api';
 
 interface AppOptions {
   database?: DatabaseContext;
   config?: ServerConfig;
   logger?: Logger;
   staticRoot?: string;
+  agentCatalog?: Partial<AgentCatalog>;
 }
 
 export async function buildApp(options: AppOptions = {}) {
@@ -74,7 +77,7 @@ export async function buildApp(options: AppOptions = {}) {
 
   await app.register(cors, {
     origin: config.NODE_ENV === 'production' ? false : config.WEB_ORIGIN,
-    methods: ['GET', 'HEAD', 'PUT'],
+    methods: ['GET', 'HEAD', 'POST', 'PUT'],
     credentials: false,
   });
 
@@ -86,6 +89,7 @@ export async function buildApp(options: AppOptions = {}) {
 
   if (options.database) app.addHook('onClose', async () => options.database!.close());
   await registerShellApi(app, options.database);
+  await registerAgentApi(app, options.database, options.agentCatalog);
 
   if (options.staticRoot) {
     await access(join(options.staticRoot, 'index.html'));

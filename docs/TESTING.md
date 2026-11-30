@@ -36,6 +36,24 @@ contrast in both themes. Production dark/editor screenshots are saved under
 response fixtures are distinct from real local API/SQLite checks; no live AI
 integration is claimed.
 
+SWARM-005 adds domain/configuration, repository/API, frontend, and browser coverage
+for the Agent Library and Builder. Domain tests check arbitrary role descriptions,
+historical parsing defaults, total retry attempts and delay bounds, recursive inline
+credential rejection, and legitimate token/password port contracts. Shared contract
+tests check valid common port presets, configuration schemas, optional declared
+reasoning schemas, unavailable execution metadata, unresolved-reference warnings,
+and fixture tool grant/revoke validation. Tool fixtures have no executors.
+
+API and browser acceptance coverage uses actual local SQLite definitions for
+CRUD, draft editing, port stability and validation, immutable publishing/history,
+duplication, archive, import/export, reload persistence, and stale-revision handling.
+Browser requests that are deliberately intercepted to test error recovery remain
+explicit fixtures. This milestone does not exercise provider SDKs, actual agent
+runs, secret storage, tool invocation, memory execution, or retry scheduling.
+Exact final command results and acceptance evidence belong in the milestone
+implementation status and independent review report; test presence alone is not
+an acceptance claim.
+
 Use Vitest for domain, repository, engine, runtime contract, and policy coverage;
 isolated temporary SQLite databases for persistence; and Playwright for browser
 workflows. Cover meaningful acceptance behavior, authorization boundaries,

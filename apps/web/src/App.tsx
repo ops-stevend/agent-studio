@@ -1,10 +1,21 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { ApplicationShell } from './components/shell/ApplicationShell.js';
 import { Dashboard } from './pages/Dashboard.js';
-import { ModulePage } from './pages/ModulePage.js';
-import { Settings } from './pages/Settings.js';
 import { useSettingsQuery } from './lib/queries.js';
+
+const ModulePage = lazy(() =>
+  import('./pages/ModulePage.js').then((module) => ({ default: module.ModulePage })),
+);
+const Settings = lazy(() =>
+  import('./pages/Settings.js').then((module) => ({ default: module.Settings })),
+);
+const AgentLibrary = lazy(() =>
+  import('./features/agents/AgentLibrary.js').then((module) => ({ default: module.AgentLibrary })),
+);
+const AgentBuilder = lazy(() =>
+  import('./features/agents/AgentBuilder.js').then((module) => ({ default: module.AgentBuilder })),
+);
 
 export function App() {
   const settings = useSettingsQuery();
@@ -13,22 +24,26 @@ export function App() {
   }, [settings.data?.value.theme]);
   return (
     <ApplicationShell>
-      <Routes>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/settings" element={<Settings />} />
-        {[
-          '/agents',
-          '/agents/new',
-          '/swarms',
-          '/studio',
-          '/tools',
-          '/mission-control',
-          '/knowledge',
-        ].map((path) => (
-          <Route key={path} path={path} element={<ModulePage path={path} />} />
-        ))}
-        <Route path="*" element={<ModulePage path="not-found" />} />
-      </Routes>
+      <Suspense
+        fallback={
+          <div className="page loading-copy" role="status">
+            Loading workspace…
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/agents" element={<AgentLibrary />} />
+          <Route path="/agents/new" element={<AgentBuilder />} />
+          <Route path="/agents/:id" element={<AgentBuilder />} />
+          <Route path="/agents/:id/versions/:versionId" element={<AgentBuilder />} />
+          {['/swarms', '/studio', '/tools', '/mission-control', '/knowledge'].map((path) => (
+            <Route key={path} path={path} element={<ModulePage path={path} />} />
+          ))}
+          <Route path="*" element={<ModulePage path="not-found" />} />
+        </Routes>
+      </Suspense>
     </ApplicationShell>
   );
 }

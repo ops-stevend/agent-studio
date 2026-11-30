@@ -3,14 +3,25 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./agent-api": {
+      "types": "./dist/agent-api.d.ts",
+      "default": "./dist/agent-api.js"
+    }
+  },
   "types": "./dist/index.d.ts",
   "dependencies": {
     "zod": "4.6.7",
-    "@swarm-studio/domain": "workspace:*"
+    "@swarm-studio/domain": "workspace:*",
+    "@swarm-studio/runtimes": "workspace:*",
+    "@swarm-studio/tools": "workspace:*"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   }
 }

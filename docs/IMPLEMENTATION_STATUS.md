@@ -4,9 +4,10 @@ SWARM-000 instructions and all SWARM-000–020 specifications are saved.
 SWARM-001 is implemented, independently accepted, and merged in PR#2 with passing GitHub CI.
 SWARM-002 is implemented, independently accepted, and merged in PR#3 with passing CI.
 SWARM-003 persistence is accepted and merged in PR#4 with passing CI.
-SWARM-004 application shell is implemented and independently accepted; final GitHub CI/merge pending. The user has authorized continuous sequential implementation.
+SWARM-004 shell is accepted and merged in PR#5 with passing CI.
+SWARM-005 Agent Builder and Library implementation and verification are complete; independently accepted with minor findings; PR#6 delivery is finalizing. The user has authorized continuous sequential implementation.
 
-Implemented: **4/20**. Independently accepted: **4/20**. Completion: **20%**.
+Implemented: **5/20**. Independently accepted: **5/20**. Completion: **25%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
@@ -14,7 +15,7 @@ Implemented: **4/20**. Independently accepted: **4/20**. Completion: **20%**.
 | SWARM-002     | Universal agent domain model          | Complete    | Accepted |
 | SWARM-003     | Persistence and versioning            | Complete    | Accepted |
 | SWARM-004     | Application shell                     | Complete    | Accepted |
-| SWARM-005     | Custom Agent Builder                  | Pending     | Pending  |
+| SWARM-005     | Custom Agent Builder                  | Complete    | Accepted |
 | SWARM-006     | Visual swarm canvas                   | Pending     | Pending  |
 | SWARM-007     | Typed connections and control nodes   | Pending     | Pending  |
 | SWARM-008     | Communication policies and validation | Pending     | Pending  |
@@ -45,36 +46,37 @@ Implemented: **4/20**. Independently accepted: **4/20**. Completion: **20%**.
 
 ## Current handoff
 
-- Active milestone: SWARM-004; branch `feat/swarm-004-shell`.
-- SWARM-001/002/003 merged in PRs#2/#3/#4 with passing CI; old branches deleted.
-- Foundation checkpoint: `docs/reviews/FOUNDATION_CHECKPOINT.md`.
-- Shell implements all nine routes, dark/light theme, nav/command search, contextual
-  panels, keyboard/pointer inspector resize, console, reusable accessible controls,
-  notifications, confirmation dialogs, global boundary, typed API/query/cache,
-  UI-only editor preferences, and actual dashboard/settings endpoints.
-- Verification:112 root tests, strict types, lint pass. Final eight-case Chromium
-  suite passed19.1s including computed contrast in both themes and narrow accessible names.
-- Production dark dashboard/editor screenshots inspected at `/tmp/swarm-shell-dark.png`
-  and `/tmp/swarm-shell-editor.png`; actual built server/deep link/resize probe passed.
-- Independent report `docs/reviews/SWARM-004-review-01.md`: source and visuals pass,
-  accessible-name and contrast findings resolved; overall ACCEPTED.
-- Known nonblocking build warning: main JS chunk approximately502kB/154kB gzip;
-  use route splitting as future editor modules grow. No threshold was weakened.
-- Completion report/ADR0004/context docs finished; finalize docs push, CI and merge/cleanup.
-- Next: SWARM-005 Agent Builder and Library; metadata-only runtime/tool configuration
-  must remain clearly distinct from actual adapters/invocations in later milestones.
+- Active milestone: SWARM-005; branch `feat/swarm-005-agents`.
+- SWARM-001–004 merged in PRs#2–#5 with passing CI and merged branches deleted.
+- Plan: `docs/plans/SWARM-005-plan.md`; full specification remains authoritative.
+- Delegation: agents_metadata owns domain role/retry + pure runtime/tool descriptors
+  and shared agent-api contracts; agents_backend owns agent API/repository filters;
+  agents_frontend owns features/agents and focused tests; lead owns package wiring,
+  root route/shell integration, browser verification, reviews/docs/GitHub.
+- Public resource `{value,revision,archivedAt}`; all mutations use owner CAS.
+- Runtime/tool metadata must clearly state execution unavailable; no SDK invocations.
+- SWARM-005 verification:141 unit/integration tests20files pass,11 Chromium cases
+  pass36.8s; workspace strict types and ESLint/Prettier pass; production build
+  passes with existing ~500KB initial chunk warning. Agent feature routes are lazy.
+- Independent review: `docs/reviews/SWARM-005-review.md`; completion evidence:
+  `docs/reviews/SWARM-005-completion.md`. Accepted with minor findings; CI delivery gate pending.
+- PR#6: https://github.com/ops-stevend/agent-studio/pull/6 ; checkpoint b0ec588.
+  Checkpoint CI caught generic duplicate-port diagnostics; corrected shared/server
+  sanitization passes browser and regression tests locally; correction push pending.
+- Runtime/tool catalogs are metadata only; no provider invocation or secret store.
+- Ordinary links guard dirty edits; browser history/command palette require saving.
+- Lead exclusively runs browsers/shared-output commands; coordinate builds/tests.
+- Next: push correction, require passing CI, merge/cleanup, then
+  implement SWARM-006 visual canvas sequentially.
 
 ## Local tooling and authorization
 
 - Node24.22.3: `/tmp/node-v24.22.3-linux-x64/bin`.
-- pnpm12.23.0: `/tmp/swarm-toolchain/node_modules/.bin`. Add both directories to PATH.
-- Browser cache: `/tmp/swarm-browsers`; set `PLAYWRIGHT_BROWSERS_PATH` for local E2E.
-- Sandbox requires elevated execution for local sockets/browser processes, Git
-  metadata writes, and pnpm store locks. Normal tests/types/builds can run sandboxed.
-- GitHub HTTPS shell pushes lack credentials; SSH works. Push/fetch with
-  `git@github.com:ops-stevend/agent-studio.git` or connected GitHub tools.
-- User authorized continuous sequential milestones, frequent branch checkpoints,
-  verified merges to main, merged-branch deletion, and scoped subagents.
-- Lead exclusively owns browser runs and shared output directories; coordinate
-  independent checks to avoid competing servers/trace cleanup.
+- pnpm12.23.0: `/tmp/swarm-toolchain/node_modules/.bin`; add both directories to PATH.
+- Browser cache: `/tmp/swarm-browsers`; set `PLAYWRIGHT_BROWSERS_PATH` for E2E.
+- Sandbox requires elevated local sockets/browser processes, Git metadata writes,
+  and pnpm store locks. Unit tests/types/builds normally work sandboxed.
+- GitHub SSH push/fetch: `git@github.com:ops-stevend/agent-studio.git`.
+- User authorized continuous sequential milestones, scoped subagents, frequent
+  checkpoint pushes, verified main merges, and merged-branch deletion.
 - Database defaults to ignored `.swarm/studio.sqlite`; tests use isolated temp files.

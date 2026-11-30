@@ -6,6 +6,34 @@ import { apiRequest, ApiError } from '../src/lib/api.js';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('validated API client', () => {
+  it('retains structured validation diagnostics while rejecting malformed entries', async () => {
+    const diagnostic = {
+      severity: 'error',
+      code: 'INVALID_SCHEMA',
+      path: 'inputPorts.0.schema',
+      message: 'Use a valid schema.',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Invalid agent.',
+              diagnostics: [diagnostic, null, { message: 'incomplete' }],
+            },
+          }),
+          { status: 400 },
+        ),
+      ),
+    );
+    await expect(apiRequest('/api/agents/validate', HealthResponseSchema)).rejects.toMatchObject({
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      diagnostics: [diagnostic],
+    });
+  });
   it('returns real validated data and supplies cancellation and safe request defaults', async () => {
     const payload = {
       status: 'ok',

@@ -1,6 +1,7 @@
 # Data model
 
-Status: SWARM-002 contracts and SWARM-003 SQLite repositories/migrations implemented.
+Status: SWARM-002 contracts, SWARM-003 SQLite repositories/migrations, and
+SWARM-005 Agent Builder configuration contracts implemented.
 
 ## Identifiers, versions, and instances
 
@@ -30,6 +31,19 @@ invocations: completing a turn does not complete its persistent session.
 Agents include identity metadata, instructions, JSON runtime configuration,
 credential/workspace references, ports, tools, memory, activation, lifecycle, and
 limits. Engineering, research, and email fixtures use identical schemas.
+
+SWARM-005 adds an optional role/responsibility description, parsed as an empty
+string when absent. Roles remain arbitrary user text. Lifecycle configuration
+includes `retry`: `maxAttempts` counts the initial attempt and defaults to 1,
+with a range of 1–10; `initialDelayMs` defaults to 1,000; `maxDelayMs` defaults
+to 30,000; `backoff` is `fixed` (default) or `exponential`. Delays are bounded
+from 0 to 3,600,000 ms and the maximum cannot be below the initial delay.
+These fields configure future execution; no retries run in SWARM-005.
+
+Older definitions receive role and retry defaults when parsed. This does not
+rewrite historical JSON or change a published version's stored content. Newly
+serialized exports include the parsed defaults under the existing version-1
+entity envelope.
 
 Ports have stable ID/name/direction, JSON Schema, required status, optional input
 default, cardinality, sensitivity, and optional semantic type. IDs are unique across
@@ -132,6 +146,31 @@ SWARM-003 implements the following persistence boundaries:
 - Registered workspaces are canonical paths. Application settings have a typed
   schema and optimistic revision. Credential records hold protected-store locators
   only; actual secret storage is SWARM-014.
+
+## Agent Library resources
+
+Agent API resources wrap `{value, revision, archivedAt}`. `revision` is the owner
+row's concurrency token, including when `value` is a selected immutable version;
+it is distinct from a draft definition's revision field. Mutations that affect an
+existing owner supply `expectedRevision` and return a conflict for stale writes.
+Publishing creates an immutable version. Creating a new draft from a published
+version copies its configuration into a mutable draft without changing history.
+
+Create, duplicate, and import assign a fresh agent ID and draft identity; duplicate
+and import preserve configuration and stable port IDs. Port reorder and rename
+do not recreate ports. Archive hides an owner from the active library and retains
+its versions. Search and state/tag/runtime filters run against persisted owners.
+
+Version history uses opaque version-ID cursors and lexicographic ID ordering.
+Generated version IDs are UUIDs: their ordering is deterministic pagination,
+not publication chronology. Use recorded `publishedAt` timestamps for publication
+times and exact version IDs for selection; do not infer the newest version from
+the first or last UUID.
+
+The catalog exposes configuration descriptors, common port presets, workspace
+IDs/names, and credential reference IDs/provider labels. It excludes protected-store
+locators and secret values. Unresolved references remain metadata warnings;
+configuration validity alone never establishes execution readiness.
 
 Connections enable foreign keys, recursive triggers, WAL, a five-second busy
 timeout, and FULL synchronous durability. The synchronous transaction wrapper

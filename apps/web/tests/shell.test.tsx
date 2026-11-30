@@ -86,8 +86,8 @@ describe('application shell', () => {
     renderApp();
     const user = userEvent.setup();
     const navigation = screen.getByRole('navigation', { name: 'Primary navigation' });
-    await user.click(within(navigation).getByRole('link', { name: 'Agent Library' }));
-    expect(await screen.findByRole('heading', { name: /Agent Library/i, level: 1 })).toBeVisible();
+    await user.click(within(navigation).getByRole('link', { name: 'Swarm Library' }));
+    expect(await screen.findByRole('heading', { name: /Swarm Library/i, level: 1 })).toBeVisible();
     expect(screen.getAllByText(/not available|not implemented|coming/i).length).toBeGreaterThan(0);
     await user.click(within(navigation).getByRole('link', { name: 'Settings' }));
     expect(await screen.findByRole('heading', { name: /Workspace settings/i })).toBeVisible();
