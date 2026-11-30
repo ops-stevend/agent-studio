@@ -29,6 +29,7 @@ import {
   AgentImportRequestSchema,
   ValidatePortRequestSchema,
   validateAgentConfiguration,
+  agentSchemaDiagnostics,
   createPortPresets,
   type AgentCatalog,
   type AgentDiagnostic,
@@ -131,16 +132,7 @@ export async function registerAgentApi(
           (error.statusCode === 400 || error.statusCode === 413))
       ) {
         // Zod/domain messages can contain submitted identifiers or schema constants: do not echo them.
-        const diagnostics =
-          error instanceof z.ZodError
-            ? error.issues.map((issue) =>
-                diagnostic(
-                  issue.code,
-                  `/${issue.path.map(String).join('/')}`,
-                  'Invalid field. Check its type, required value, uniqueness, or schema.',
-                ),
-              )
-            : [];
+        const diagnostics = error instanceof z.ZodError ? agentSchemaDiagnostics(error) : [];
         return reply.code(400).send({
           error: { code: 'INVALID_REQUEST', message: 'Request is invalid.', diagnostics },
         });

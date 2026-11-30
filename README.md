@@ -3,14 +3,24 @@
 A local-first platform for creating custom AI agents, assembling visual swarms,
 and executing and monitoring their work through managed runtimes.
 
-**Current scope:** SWARM-001–004 foundation, domain contracts, persistence, and application shell.
+**Current scope:** SWARM-001–005 foundation, domain contracts, persistence, application shell,
+and custom Agent Builder and Library.
 The frontend shows real persisted dashboard counts and local API status. Agent/swarm schemas, lifecycle validation,
 serialization, and immutable snapshots are available in `packages/domain`.
 Agent/swarm definitions and execution records persist in local SQLite through
 repositories. The server opens and migrates the database on startup. The shell has
 nine routes, command navigation, resizable panels, notifications, and saved dark/light
-preferences. Agent editing, graph editing, and actual agent execution are later milestones. Other shared
-packages currently establish boundaries only. No credentials are needed.
+preferences. The Agent Library creates, searches, filters, duplicates, archives,
+imports, and exports real persisted definitions. The tabbed Agent Builder edits
+identity, runtime configuration, typed ports, tool grants, and behavior, with
+validation, a node preview, immutable publishing, and version history.
+See the [Agent Builder guide](docs/AGENT_BUILDER.md).
+
+Runtime and tool catalogs currently describe configuration only: the default
+runtime profile is **Custom configuration**, the tool catalog is empty, and no
+provider executes an agent. Graph editing and execution arrive in later milestones.
+No credentials are needed. Credential references are metadata; protected secret
+storage is not implemented.
 
 ## Requirements and startup
 
@@ -69,14 +79,19 @@ and may need administrator access for OS libraries. CI uses Ubuntu. Unsupported
 distributions may require equivalent libraries or an officially supported host.
 Tests cover actual health delivery, navigation, persisted settings, keyboard/focus,
 responsive layout, text contrast, and separately labeled network-failure recovery.
-The foundation has no AI runtime, demo agents, or provider integration tests.
+Agent tests also exercise real local API/SQLite CRUD, versioning, JSON import/export,
+typed ports, and editor workflows. Fixture tool descriptors test configuration only.
+There are no live AI runtime or provider integration tests.
 
 ## Workspace
 
 - `apps/web`: React/Vite interface.
 - `apps/server`: Fastify API and production static host.
-- `packages/{domain,engine,runtimes,tools,database,shared}`: package boundaries
-  for subsequent milestones.
+- `packages/domain`: validated definitions, execution records, and serialization.
+- `packages/database`: SQLite repositories, immutable versions, and migrations.
+- `packages/runtimes` and `packages/tools`: configuration descriptors; execution is future work.
+- `packages/shared`: shared application and agent API contracts.
+- `packages/engine`: boundary for the future deterministic execution engine.
 - `tests/e2e`: Playwright browser coverage.
 - `.github/workflows/ci.yml`: install, lint, types, unit tests, build, browser tests.
 

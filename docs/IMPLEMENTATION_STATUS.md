@@ -5,9 +5,9 @@ SWARM-001 is implemented, independently accepted, and merged in PR#2 with passin
 SWARM-002 is implemented, independently accepted, and merged in PR#3 with passing CI.
 SWARM-003 persistence is accepted and merged in PR#4 with passing CI.
 SWARM-004 shell is accepted and merged in PR#5 with passing CI.
-SWARM-005 Agent Builder and Library are in progress. The user has authorized continuous sequential implementation.
+SWARM-005 Agent Builder and Library implementation and verification are complete; independently accepted with minor findings; PR#6 delivery is finalizing. The user has authorized continuous sequential implementation.
 
-Implemented: **4/20**. Independently accepted: **4/20**. Completion: **20%**.
+Implemented: **5/20**. Independently accepted: **5/20**. Completion: **25%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
@@ -15,7 +15,7 @@ Implemented: **4/20**. Independently accepted: **4/20**. Completion: **20%**.
 | SWARM-002     | Universal agent domain model          | Complete    | Accepted |
 | SWARM-003     | Persistence and versioning            | Complete    | Accepted |
 | SWARM-004     | Application shell                     | Complete    | Accepted |
-| SWARM-005     | Custom Agent Builder                  | In progress | Pending  |
+| SWARM-005     | Custom Agent Builder                  | Complete    | Accepted |
 | SWARM-006     | Visual swarm canvas                   | Pending     | Pending  |
 | SWARM-007     | Typed connections and control nodes   | Pending     | Pending  |
 | SWARM-008     | Communication policies and validation | Pending     | Pending  |
@@ -55,11 +55,19 @@ Implemented: **4/20**. Independently accepted: **4/20**. Completion: **20%**.
   root route/shell integration, browser verification, reviews/docs/GitHub.
 - Public resource `{value,revision,archivedAt}`; all mutations use owner CAS.
 - Runtime/tool metadata must clearly state execution unavailable; no SDK invocations.
-- Existing verification baseline:112 unit/integration tests, eight Chromium cases,
-  strict types/lint/build, and independent acceptance. New milestone checks pending.
+- SWARM-005 verification:141 unit/integration tests20files pass,11 Chromium cases
+  pass36.8s; workspace strict types and ESLint/Prettier pass; production build
+  passes with existing ~500KB initial chunk warning. Agent feature routes are lazy.
+- Independent review: `docs/reviews/SWARM-005-review.md`; completion evidence:
+  `docs/reviews/SWARM-005-completion.md`. Accepted with minor findings; CI delivery gate pending.
+- PR#6: https://github.com/ops-stevend/agent-studio/pull/6 ; checkpoint b0ec588.
+  Checkpoint CI caught generic duplicate-port diagnostics; corrected shared/server
+  sanitization passes browser and regression tests locally; correction push pending.
+- Runtime/tool catalogs are metadata only; no provider invocation or secret store.
+- Ordinary links guard dirty edits; browser history/command palette require saving.
 - Lead exclusively runs browsers/shared-output commands; coordinate builds/tests.
-- Next: integrate metadata/API/editor, test complete custom-agent lifecycle,
-  independently review/remediate, then push/CI/merge/cleanup and SWARM-006.
+- Next: push correction, require passing CI, merge/cleanup, then
+  implement SWARM-006 visual canvas sequentially.
 
 ## Local tooling and authorization
 

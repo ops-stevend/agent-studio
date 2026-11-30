@@ -305,6 +305,40 @@ describe('agent definition HTTP API (SQLite, no runtime invocation)', () => {
       expect(response.body).not.toContain(secret);
     }
   });
+  it('returns actionable duplicate-port and schema diagnostics without submitted values', async () => {
+    const { app } = await setup();
+    const value = agent();
+    const privateName = 'private-submitted-port-name';
+    const invalid = {
+      ...value,
+      inputPorts: [
+        { ...value.inputPorts[0], name: privateName },
+        { ...value.inputPorts[0], id: 'second', name: privateName },
+      ],
+    };
+    for (const url of ['/api/agents/validate', '/api/agents']) {
+      const response = await app.inject({ method: 'POST', url, payload: { value: invalid } });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error.diagnostics).toContainEqual(
+        expect.objectContaining({ message: 'Duplicate port name' }),
+      );
+      expect(response.body).not.toContain(privateName);
+    }
+    const privateType = 'private-invalid-schema-type';
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/agents/validate-port',
+      payload: { port: { ...value.inputPorts[0], schema: { type: privateType } } },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.diagnostics).toContainEqual(
+      expect.objectContaining({
+        path: '/schema',
+        message: 'Schema cannot be compiled; check references and supported keywords',
+      }),
+    );
+    expect(response.body).not.toContain(privateType);
+  });
   it('validates schema/default/example payloads and duplicate port names with bounded requests', async () => {
     const { app } = await setup();
     const value = agent();

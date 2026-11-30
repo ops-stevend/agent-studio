@@ -99,6 +99,10 @@ agent, a stale save receives a conflict and the editor preserves your values. Co
 the changes you need before reloading the current database revision and reapplying
 them.
 
+Ordinary links ask before discarding unsaved edits, and closing/reloading the page
+uses the browser's unsaved-change warning. Browser back/forward and command-palette
+navigation do not yet have equivalent protection; save before using them.
+
 Library **Duplicate** creates a new draft agent with copied configuration.
 **Export** downloads a version-1 `swarm-studio` agent envelope. **Import JSON**
 accepts that envelope and creates a new draft with a fresh agent ID; neither

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { createDefaultRuntimeCatalog } from '../../runtimes/src/index.js';
 import { createDefaultToolCatalog } from '../../tools/src/index.js';
 import { makeAgent } from '../../domain/tests/fixtures.js';
@@ -9,6 +10,7 @@ import {
   createPortPresets,
   validateAgentConfiguration,
   validateRuntimeConfiguration,
+  agentSchemaDiagnostics,
 } from '../../shared/src/agent-api.js';
 
 const catalog = () =>
@@ -21,6 +23,39 @@ const catalog = () =>
   });
 
 describe('configuration metadata registries', () => {
+  it('reports known validation rules without submitted values', () => {
+    const source = makeAgent();
+    const duplicate = validateAgentConfiguration({
+      ...source,
+      inputPorts: [source.inputPorts[0], { ...source.inputPorts[0], id: 'second' }],
+    });
+    expect(duplicate).toContainEqual(expect.objectContaining({ message: 'Duplicate port name' }));
+    const invalidSchema = validateAgentConfiguration({
+      ...source,
+      inputPorts: [
+        { ...source.inputPorts[0], schema: { type: 'INVALID_SCHEMA_VALUE_DO_NOT_ECHO' } },
+      ],
+    });
+    expect(invalidSchema).toContainEqual(
+      expect.objectContaining({
+        message: 'Schema cannot be compiled; check references and supported keywords',
+      }),
+    );
+    expect(JSON.stringify(invalidSchema)).not.toContain('INVALID_SCHEMA_VALUE_DO_NOT_ECHO');
+    for (const schema of [
+      z.enum(['SECRET_ENUM_LITERAL']).safeParse('SECRET_SUBMITTED_VALUE'),
+      z
+        .string()
+        .superRefine((_value, ctx) =>
+          ctx.addIssue({ code: 'custom', message: 'SECRET_CUSTOM_MESSAGE' }),
+        )
+        .safeParse('SECRET_SUBMITTED_VALUE'),
+      z.strictObject({}).safeParse({ SECRET_UNKNOWN_KEY: 'SECRET_SUBMITTED_VALUE' }),
+    ]) {
+      if (schema.success) throw new Error('Expected invalid fixture');
+      expect(JSON.stringify(agentSchemaDiagnostics(schema.error))).not.toContain('SECRET_');
+    }
+  });
   it('declares configuration support separately from unavailable execution', () => {
     expect(catalog().runtimes).toHaveLength(1);
     expect(catalog().runtimes[0]).toMatchObject({

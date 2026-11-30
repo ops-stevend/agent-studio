@@ -167,7 +167,7 @@ function customMessage(message: string): string {
 }
 // Zod error messages can include enum literals or unknown field names supplied by the caller.
 // Keep configuration diagnostics value-free; the path still identifies the failing field.
-const schemaIssues = (error: z.ZodError): AgentDiagnostic[] =>
+export const agentSchemaDiagnostics = (error: z.ZodError): AgentDiagnostic[] =>
   error.issues.map((entry) =>
     entry.code === 'custom' && entry.params?.kind === 'credential_material'
       ? issue(
@@ -189,7 +189,7 @@ export function validateRuntimeConfiguration(
   const bounds = checkJsonBounds(runtime);
   if (bounds.length) return bounds;
   const parsed = RuntimeConfigurationSchema.safeParse(runtime);
-  if (!parsed.success) return schemaIssues(parsed.error);
+  if (!parsed.success) return agentSchemaDiagnostics(parsed.error);
   if (!descriptor) return [];
   const issues: AgentDiagnostic[] = [];
   const schemaErrors = validateJsonSchema(descriptor.configSchema);
@@ -247,7 +247,7 @@ export function validateAgentConfiguration(
   const bounds = checkJsonBounds(agent, 4_194_304);
   if (bounds.length) return bounds;
   const parsed = AgentDefinitionSchema.safeParse(agent);
-  if (!parsed.success) return schemaIssues(parsed.error);
+  if (!parsed.success) return agentSchemaDiagnostics(parsed.error);
   const value = parsed.data;
   const runtime = catalog?.runtimes.find((entry) => entry.id === value.runtime.runtimeId);
   const diagnostics = validateRuntimeConfiguration(value.runtime, runtime).map((entry) => ({
