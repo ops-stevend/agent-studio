@@ -3,12 +3,13 @@
 A local-first platform for creating custom AI agents, assembling visual swarms,
 and executing and monitoring their work through managed runtimes.
 
-**Current scope:** SWARM-001 foundation, SWARM-002 domain contracts, and SWARM-003 persistence.
-The frontend checks the real local API. Agent/swarm schemas, lifecycle validation,
+**Current scope:** SWARM-001–004 foundation, domain contracts, persistence, and application shell.
+The frontend shows real persisted dashboard counts and local API status. Agent/swarm schemas, lifecycle validation,
 serialization, and immutable snapshots are available in `packages/domain`.
-Agent/swarm definitions and execution records now persist in local SQLite through
-repositories. The server opens and migrates the database on startup. Agent editing
-UI, graph editing, and actual agent execution are later milestones. Other shared
+Agent/swarm definitions and execution records persist in local SQLite through
+repositories. The server opens and migrates the database on startup. The shell has
+nine routes, command navigation, resizable panels, notifications, and saved dark/light
+preferences. Agent editing, graph editing, and actual agent execution are later milestones. Other shared
 packages currently establish boundaries only. No credentials are needed.
 
 ## Requirements and startup
@@ -66,7 +67,8 @@ The browser tests launch and stop their own development servers; ports 3001 and
 5173 must be free. Playwright's `--with-deps` setup targets supported Linux systems
 and may need administrator access for OS libraries. CI uses Ubuntu. Unsupported
 distributions may require equivalent libraries or an officially supported host.
-Tests cover actual health delivery plus separately labeled network-failure recovery.
+Tests cover actual health delivery, navigation, persisted settings, keyboard/focus,
+responsive layout, text contrast, and separately labeled network-failure recovery.
 The foundation has no AI runtime, demo agents, or provider integration tests.
 
 ## Workspace

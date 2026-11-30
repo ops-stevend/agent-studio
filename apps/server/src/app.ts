@@ -1,5 +1,5 @@
 import { access } from 'node:fs/promises';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
@@ -9,6 +9,7 @@ import type { DatabaseContext } from '@swarm-studio/database';
 
 import { parseEnvironment, type ServerConfig } from './config.js';
 import { createLogger } from './logger.js';
+import { registerShellApi } from './shell-api.js';
 
 interface AppOptions {
   database?: DatabaseContext;
@@ -27,7 +28,23 @@ export async function buildApp(options: AppOptions = {}) {
   });
 
   // Fastify's default 404 message includes the full request URL, including query secrets.
-  app.setNotFoundHandler(async (_request, reply) => reply.code(404).send({ error: 'Not found' }));
+  app.setNotFoundHandler(async (request, reply) => {
+    const pathname = new URL(request.url, 'http://localhost').pathname;
+    if (
+      options.staticRoot &&
+      request.method === 'GET' &&
+      request.headers.accept
+        ?.split(',')
+        .some((type) => type.trim().split(';')[0] === 'text/html') &&
+      pathname !== '/api' &&
+      !pathname.startsWith('/api/') &&
+      pathname !== '/assets' &&
+      !pathname.startsWith('/assets/') &&
+      !extname(pathname)
+    )
+      return reply.code(200).sendFile('index.html');
+    return reply.code(404).send({ error: 'Not found' });
+  });
 
   app.addHook('onRequest', async (request, reply) => {
     const host = request.headers.host;
@@ -57,7 +74,7 @@ export async function buildApp(options: AppOptions = {}) {
 
   await app.register(cors, {
     origin: config.NODE_ENV === 'production' ? false : config.WEB_ORIGIN,
-    methods: ['GET', 'HEAD'],
+    methods: ['GET', 'HEAD', 'PUT'],
     credentials: false,
   });
 
@@ -68,6 +85,7 @@ export async function buildApp(options: AppOptions = {}) {
   });
 
   if (options.database) app.addHook('onClose', async () => options.database!.close());
+  await registerShellApi(app, options.database);
 
   if (options.staticRoot) {
     await access(join(options.staticRoot, 'index.html'));

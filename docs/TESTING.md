@@ -26,6 +26,16 @@ WAL-safe backups, metadata-only credentials, and actual CLI `.env` path resoluti
 Browser tests use a unique temporary database instead of the user's project data.
 The actual scheduler and provider integrations remain unimplemented.
 
+SWARM-004 brings the root suite to 112 tests across 16 files and the browser suite
+to eight Chromium cases. New coverage verifies frontend response validation,
+network/conflict handling, safe UI-only layout persistence, component accessibility,
+escaped JSON, actual dashboard projections and revisioned settings, all routes,
+keyboard resizing/modal focus, responsive accessible names, and measured button
+contrast in both themes. Production dark/editor screenshots are saved under
+`docs/reviews/assets/`; the independent reviewer inspected them. Browser test
+response fixtures are distinct from real local API/SQLite checks; no live AI
+integration is claimed.
+
 Use Vitest for domain, repository, engine, runtime contract, and policy coverage;
 isolated temporary SQLite databases for persistence; and Playwright for browser
 workflows. Cover meaningful acceptance behavior, authorization boundaries,

@@ -20,13 +20,12 @@ test('displays health returned by the real backend', async ({ page }) => {
       .catch(() => {});
   });
   await page.goto('/');
-  await expect(
-    page.getByRole('heading', { name: 'A foundation for your agents.', exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('Local API is online');
-  await expect(page.getByText('swarm-studio', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Workspace overview/ })).toBeVisible();
+  const system = page.getByRole('region', { name: 'System connection' });
+  await expect(system.getByRole('status')).toContainText('Local API is online');
+  await expect(system.getByText('swarm-studio', { exact: true })).toBeVisible();
   await expect(async () => {
-    const timestamp = await page.locator('time').getAttribute('datetime');
+    const timestamp = await system.locator('time').getAttribute('datetime');
     expect(timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(payloads).toContainEqual({ status: 'ok', service: 'swarm-studio', timestamp });
   }).toPass();
@@ -37,11 +36,12 @@ test('reports intercepted network failure and recovers on retry', async ({ page 
   await page.route('**/api/health', (route) => route.abort('connectionrefused'));
   await page.goto('/');
 
-  await expect(page.getByRole('status')).toContainText('Unable to reach the local API');
-  await expect(page.locator('time')).toHaveCount(0);
+  const system = page.getByRole('region', { name: 'System connection' });
+  await expect(system.getByRole('status')).toContainText('Unable to reach the local API');
+  await expect(system.locator('time')).toHaveCount(0);
 
   await page.unroute('**/api/health');
-  await page.getByRole('button', { name: 'Retry connection' }).click();
-  await expect(page.getByRole('status')).toContainText('Local API is online');
-  await expect(page.locator('time')).toBeVisible();
+  await system.getByRole('button', { name: 'Retry connection' }).click();
+  await expect(system.getByRole('status')).toContainText('Local API is online');
+  await expect(system.locator('time')).toBeVisible();
 });

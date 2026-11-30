@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 
@@ -19,7 +20,8 @@ export default defineConfig(({ mode }) => {
     throw new Error('Invalid backend HOST or PORT configuration');
   }
   return {
-    plugins: [react()],
+    resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+    plugins: [react(), tailwindcss()],
     server: {
       host: '127.0.0.1',
       port: 5173,
