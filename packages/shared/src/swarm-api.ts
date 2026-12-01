@@ -1,0 +1,251 @@
+import { z } from 'zod';
+import {
+  SwarmDefinitionSchema,
+  DraftSwarmDefinitionSchema,
+  PublishedSwarmDefinitionSchema,
+  PublishedAgentDefinitionSchema,
+  IdSchema,
+  UtcTimestampSchema,
+  checkJsonBounds,
+  validatePayload,
+  type PublishedAgentDefinition,
+  type PortDefinition,
+} from '@swarm-studio/domain';
+import { agentSchemaDiagnostics } from './agent-api.js';
+
+const RevisionSchema = z.number().int().nonnegative();
+export const SwarmResourceSchema = z.strictObject({
+  value: SwarmDefinitionSchema,
+  revision: RevisionSchema,
+  archivedAt: UtcTimestampSchema.nullable(),
+});
+export const SwarmListResponseSchema = z.strictObject({
+  items: z.array(SwarmResourceSchema),
+  nextCursor: z.string().nullable(),
+});
+export const SwarmVersionsResponseSchema = z.strictObject({
+  items: z.array(PublishedSwarmDefinitionSchema),
+  nextCursor: z.string().nullable(),
+});
+export const SwarmDiagnosticSchema = z.strictObject({
+  severity: z.enum(['error', 'warning']),
+  code: z.string(),
+  path: z.string(),
+  message: z.string(),
+  nodeId: IdSchema.optional(),
+  connectionId: IdSchema.optional(),
+});
+export const SwarmValidationResponseSchema = z.strictObject({
+  valid: z.boolean(),
+  diagnostics: z.array(SwarmDiagnosticSchema),
+});
+const referenceKey = (id: string, versionId: string): string => JSON.stringify([id, versionId]);
+export const SwarmEditorResponseSchema = z
+  .strictObject({
+    resource: SwarmResourceSchema,
+    agents: z.array(PublishedAgentDefinitionSchema),
+    diagnostics: z.array(SwarmDiagnosticSchema),
+  })
+  .superRefine((editor, ctx) => {
+    const required = new Set(
+      editor.resource.value.agentNodes.map((node) =>
+        referenceKey(node.definition.definitionId, node.definition.versionId),
+      ),
+    );
+    const seen = new Set<string>();
+    editor.agents.forEach((agent, index) => {
+      const key = referenceKey(agent.id, agent.versionId);
+      if (!required.has(key) || seen.has(key))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['agents', index],
+          message: 'Editor agents must contain unique exact referenced published versions',
+        });
+      seen.add(key);
+    });
+  });
+export const CreateSwarmRequestSchema = z.strictObject({ value: DraftSwarmDefinitionSchema });
+export const UpdateSwarmRequestSchema = z.strictObject({
+  value: DraftSwarmDefinitionSchema,
+  expectedRevision: RevisionSchema,
+});
+export const SwarmRevisionRequestSchema = z.strictObject({ expectedRevision: RevisionSchema });
+export const SwarmDraftFromVersionRequestSchema = z.strictObject({
+  versionId: IdSchema,
+  expectedRevision: RevisionSchema,
+});
+export const SwarmImportRequestSchema = z.strictObject({ serialized: z.string().max(4_194_304) });
+export const ValidateSwarmRequestSchema = z.strictObject({ value: z.unknown() });
+export type SwarmResource = z.infer<typeof SwarmResourceSchema>;
+export type SwarmListResponse = z.infer<typeof SwarmListResponseSchema>;
+export type SwarmVersionsResponse = z.infer<typeof SwarmVersionsResponseSchema>;
+export type SwarmEditorResponse = z.infer<typeof SwarmEditorResponseSchema>;
+export type SwarmDiagnostic = z.infer<typeof SwarmDiagnosticSchema>;
+export type SwarmValidationResponse = z.infer<typeof SwarmValidationResponseSchema>;
+
+/** Sanitize arbitrary messages and retain actionable, known structural invariants. */
+export function swarmSchemaDiagnostics(error: z.ZodError): SwarmDiagnostic[] {
+  return agentSchemaDiagnostics(error).map((diagnostic, index) => {
+    const original = error.issues[index]!;
+    if (original.code !== 'custom') return { ...diagnostic, code: 'swarm.invalid' };
+    for (const label of [
+      'node identifier',
+      'connection identifier',
+      'directional data connection',
+      'directional communication channel',
+      'route output',
+    ]) {
+      if (original.message.startsWith(`Duplicate ${label}:`))
+        return { ...diagnostic, code: 'swarm.duplicate', message: `Duplicate ${label}` };
+    }
+    return { ...diagnostic, code: 'swarm.invalid' };
+  });
+}
+
+/** Design-time validation only; full port compatibility and communication policy arrive later. */
+export function validateSwarmDesign(swarm: unknown, agents: readonly unknown[]): SwarmDiagnostic[] {
+  const bounds = checkJsonBounds({ swarm, agents }, 4_194_304);
+  if (bounds.length) return bounds;
+  const parsed = SwarmDefinitionSchema.safeParse(swarm);
+  if (!parsed.success) return swarmSchemaDiagnostics(parsed.error);
+  const value = parsed.data;
+  const diagnostics: SwarmDiagnostic[] = [];
+  const add = (
+    code: string,
+    path: string,
+    message: string,
+    context: { nodeId?: string; connectionId?: string } = {},
+    severity: 'error' | 'warning' = 'error',
+  ) => diagnostics.push({ severity, code, path, message, ...context });
+  const byReference = new Map<string, PublishedAgentDefinition>();
+  agents.forEach((raw, index) => {
+    const agent = PublishedAgentDefinitionSchema.safeParse(raw);
+    if (!agent.success) {
+      add('agent.invalid', `/agents/${index}`, 'Expected a valid published agent definition');
+      return;
+    }
+    const key = referenceKey(agent.data.id, agent.data.versionId);
+    if (byReference.has(key))
+      add('agent.duplicate_version', `/agents/${index}`, 'Duplicate resolved agent version');
+    else byReference.set(key, agent.data);
+  });
+  const ports = new Map<string, { inputs: PortDefinition[]; outputs: PortDefinition[] }>();
+  const nodeIds = new Set([...value.agentNodes, ...value.controlNodes].map((node) => node.id));
+  value.agentNodes.forEach((node, index) => {
+    const base = `/agentNodes/${index}`;
+    const agent = byReference.get(
+      referenceKey(node.definition.definitionId, node.definition.versionId),
+    );
+    if (!agent) {
+      add(
+        'agent.unresolved_version',
+        `${base}/definition`,
+        'Exact published agent version is unavailable',
+        { nodeId: node.id },
+      );
+      return;
+    }
+    ports.set(node.id, { inputs: agent.inputPorts, outputs: agent.outputPorts });
+    for (const [portId, payload] of Object.entries(node.overrides.inputDefaults)) {
+      const port = agent.inputPorts.find((entry) => entry.id === portId);
+      if (!port || validatePayload(port.schema, payload).length)
+        add(
+          'override.input_default',
+          `${base}/overrides/inputDefaults`,
+          'Input override must reference an input port and match its schema',
+          { nodeId: node.id },
+        );
+    }
+    for (const [key, override] of Object.entries(node.overrides.limits ?? {})) {
+      const original = agent.limits[key as keyof typeof agent.limits];
+      if (key === 'costAccounting') {
+        if (original === 'required' && override !== 'required')
+          add(
+            'override.cost_accounting',
+            `${base}/overrides/limits/costAccounting`,
+            'Required cost accounting cannot be weakened',
+            { nodeId: node.id },
+          );
+      } else if (
+        typeof original === 'number' &&
+        (typeof override !== 'number' || override > original)
+      ) {
+        add(
+          'override.limit',
+          `${base}/overrides/limits/${key}`,
+          'Instance limits may only reduce the published agent limits',
+          { nodeId: node.id },
+        );
+      }
+    }
+  });
+  value.controlNodes.forEach((node, index) => {
+    ports.set(node.id, { inputs: node.inputPorts, outputs: node.outputPorts });
+    if (!['swarm_input', 'swarm_output', 'end'].includes(node.kind))
+      add(
+        'control.configuration_later',
+        `/controlNodes/${index}`,
+        'Advanced control configuration is reserved for SWARM-007',
+        { nodeId: node.id },
+        'warning',
+      );
+  });
+  const endpoint = (
+    address: { nodeId: string; portId: string },
+    direction: 'inputs' | 'outputs',
+    path: string,
+    connectionId?: string,
+  ) => {
+    const context = { nodeId: address.nodeId, ...(connectionId ? { connectionId } : {}) };
+    if (!nodeIds.has(address.nodeId))
+      add('connection.node_missing', path, 'Endpoint node does not exist', context);
+    else {
+      const nodePorts = ports.get(address.nodeId);
+      // An unresolved version already has a precise diagnostic; no guessed port metadata.
+      if (nodePorts && !nodePorts[direction].some((port) => port.id === address.portId))
+        add(
+          'connection.port_missing',
+          path,
+          `Endpoint must reference an ${direction === 'inputs' ? 'input' : 'output'} port`,
+          context,
+        );
+    }
+  };
+  value.dataConnections.forEach((connection, index) => {
+    endpoint(connection.source, 'outputs', `/dataConnections/${index}/source`, connection.id);
+    endpoint(connection.target, 'inputs', `/dataConnections/${index}/target`, connection.id);
+  });
+  value.communicationChannels.forEach((channel, index) => {
+    for (const field of ['senderId', 'recipientId'] as const)
+      if (!nodeIds.has(channel[field]))
+        add(
+          'communication.node_missing',
+          `/communicationChannels/${index}/${field}`,
+          'Communication endpoint node does not exist',
+          { nodeId: channel[field], connectionId: channel.id },
+        );
+  });
+  value.inputs.forEach((binding, index) =>
+    binding.targets.forEach((target, targetIndex) =>
+      endpoint(target, 'inputs', `/inputs/${index}/targets/${targetIndex}`),
+    ),
+  );
+  value.outputs.forEach((binding, index) =>
+    endpoint(binding.source, 'outputs', `/outputs/${index}/source`),
+  );
+  for (const id of Object.keys(value.canvas.nodes))
+    if (!nodeIds.has(id))
+      add('layout.node_missing', '/canvas/nodes', 'Layout entry must reference an existing node', {
+        nodeId: id,
+      });
+  for (const id of nodeIds)
+    if (!Object.hasOwn(value.canvas.nodes, id))
+      add(
+        'layout.position_missing',
+        '/canvas/nodes',
+        'Node has no saved layout position',
+        { nodeId: id },
+        'warning',
+      );
+  return diagnostics;
+}

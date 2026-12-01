@@ -11,6 +11,10 @@
     "./agent-api": {
       "types": "./dist/agent-api.d.ts",
       "default": "./dist/agent-api.js"
+    },
+    "./swarm-api": {
+      "types": "./dist/swarm-api.d.ts",
+      "default": "./dist/swarm-api.js"
     }
   },
   "types": "./dist/index.d.ts",

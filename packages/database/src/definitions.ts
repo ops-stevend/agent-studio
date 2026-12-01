@@ -142,6 +142,45 @@ export class DefinitionRepository {
   listSwarms(options: DefinitionListOptions = {}): DefinitionPage<SwarmDefinition> {
     return this.list('swarm', options) as DefinitionPage<SwarmDefinition>;
   }
+  /** Latest immutable publication per active owner, including owners with a newer draft. */
+  listPublishedAgentRecords(
+    options: Pick<DefinitionListOptions, 'limit' | 'cursor' | 'search'> = {},
+  ) {
+    const limit = pageLimit(options.limit);
+    return this.context.transaction(() => {
+      const rows = this.context.sqlite
+        .prepare(
+          `
+        WITH published AS (
+          SELECT d.id, d.revision,
+            (SELECT v.version_id FROM agent_versions v WHERE v.definition_id = d.id
+             ORDER BY v.created_at DESC, v.rowid DESC LIMIT 1) AS version_id
+          FROM agent_definitions d WHERE d.archived_at IS NULL
+        )
+        SELECT p.id, p.revision, p.version_id FROM published p
+        JOIN agent_versions v ON v.definition_id = p.id AND v.version_id = p.version_id
+        WHERE p.id > ? AND (? = '' OR instr(lower(json_extract(v.value, '$.name')), lower(?)) > 0
+          OR instr(lower(json_extract(v.value, '$.description')), lower(?)) > 0)
+        ORDER BY p.id LIMIT ?
+      `,
+        )
+        .all(
+          options.cursor ?? '',
+          options.search ?? '',
+          options.search ?? '',
+          options.search ?? '',
+          limit + 1,
+        ) as { id: string; revision: number; version_id: string }[];
+      return {
+        items: rows.slice(0, limit).map((row) => ({
+          value: this.getAgentVersion(row.id, row.version_id),
+          revision: row.revision,
+          archivedAt: null,
+        })),
+        nextCursor: rows.length > limit ? rows[limit - 1]!.id : null,
+      };
+    });
+  }
   listAgentVersions(
     id: string,
     options: DefinitionListOptions = {},

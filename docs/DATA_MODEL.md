@@ -172,6 +172,40 @@ IDs/names, and credential reference IDs/provider labels. It excludes protected-s
 locators and secret values. Unresolved references remain metadata warnings;
 configuration validity alone never establishes execution readiness.
 
+## Visual swarm design resources
+
+SWARM-006 adds swarm resources with the same `{value, revision, archivedAt}`
+ownership wrapper and revision-based mutations as agents. The editor projection
+is `{resource, agents, diagnostics}`. `agents` contains unique exact published
+versions referenced by nodes; unresolved pins are omitted from that array and
+reported as errors. Two instances may share a published version while retaining
+independent graph IDs, overrides, and positions. Publishing a newer reusable agent
+does not change existing pins.
+
+The palette selects the latest publication per nonarchived agent owner using
+publication storage timestamps and an insertion-order tie-breaker, even when the
+owner has since opened a new draft. This selection is separate from version history
+pagination, which still orders opaque UUID/version IDs lexicographically. History
+order must not be interpreted as publication chronology.
+
+The canonical swarm definition persists agent/control nodes, distinct data and
+communication connections, exposed bindings, execution policy, and canvas layout.
+React Flow nodes/edges are derived views. A copy/paste operation assigns fresh node
+and internal connection IDs, remaps their endpoints, and preserves stable port IDs
+and published definition pins. It copies only connections wholly within the selected
+nodes. Removing nodes also removes incident connections, positions, and affected
+exposed bindings. Import/duplicate creates a new swarm owner while preserving the
+graph's internal identities and pins; it does not import the referenced agent
+definitions themselves.
+
+Design validation checks exact references, endpoint nodes/port directions, exposed
+binding addresses, input override values, reduced instance limits, required cost
+accounting, and layout membership. Missing saved positions produce warnings;
+orphaned layout entries and unresolved pins produce errors. Structurally valid
+drafts can retain semantic errors for repair. Publication rejects these errors
+without modifying the owner/history. Full schema compatibility, required-input
+analysis, communication policy, and execution readiness remain later milestones.
+
 Connections enable foreign keys, recursive triggers, WAL, a five-second busy
 timeout, and FULL synchronous durability. The synchronous transaction wrapper
 supports nesting and rejects async callbacks/Promise results. SQLite migrations

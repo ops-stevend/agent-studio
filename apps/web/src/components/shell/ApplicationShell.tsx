@@ -11,7 +11,6 @@ import {
   Hexagon,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRight,
   RotateCcw,
   Search,
   Terminal,
@@ -36,10 +35,9 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
   const current = navigation.find(
     (item) =>
       item.path === location.pathname ||
-      (item.path === '/agents/new' && location.pathname.startsWith('/agents/')),
+      (item.path === '/agents/new' && location.pathname.startsWith('/agents/')) ||
+      (item.path === '/studio' && location.pathname.startsWith('/studio/')),
   );
-  const contextual = location.pathname === '/studio';
-  const [inspectorOpen, setInspectorOpen] = useState(true);
   const openSearch = () => {
     setSearch('');
     dialog.current?.showModal();
@@ -158,104 +156,15 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
             >
               <RotateCcw size={16} />
             </button>
-            {contextual && (
-              <button
-                className="icon-button"
-                aria-label="Toggle inspector"
-                aria-pressed={inspectorOpen}
-                onClick={() => setInspectorOpen((value) => !value)}
-              >
-                <PanelRight size={17} />
-              </button>
-            )}
             <Link className="icon-button" to="/settings" aria-label="Workspace settings">
               <Settings2 size={17} />
             </Link>
           </div>
         </header>
         <div className="workspace-layout">
-          {contextual && (
-            <aside className="context-panel" aria-label="Editor context">
-              <div className="section-heading">
-                <h2>{location.pathname === '/studio' ? 'Composition' : 'Agent definition'}</h2>
-              </div>
-              <div className="context-content">
-                <FolderOpen size={20} />
-                <h3>No definition open</h3>
-                <p>
-                  This editor is not available yet. Published definitions will remain immutable when
-                  editing is enabled.
-                </p>
-                <Link to={location.pathname === '/studio' ? '/swarms' : '/agents'}>
-                  Open library
-                  <ArrowRight size={13} />
-                </Link>
-              </div>
-            </aside>
-          )}
           <main id="main-workspace" tabIndex={-1}>
             {children}
           </main>
-          {contextual && inspectorOpen && (
-            <>
-              <div
-                className="inspector-resizer"
-                role="separator"
-                tabIndex={0}
-                aria-label="Resize inspector"
-                aria-orientation="vertical"
-                aria-valuemin={240}
-                aria-valuemax={520}
-                aria-valuenow={store.inspectorWidth}
-                onKeyDown={(event) => {
-                  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                    event.preventDefault();
-                    store.setInspectorWidth(
-                      store.inspectorWidth + (event.key === 'ArrowLeft' ? 20 : -20),
-                    );
-                  }
-                  if (event.key === 'Home') store.setInspectorWidth(240);
-                  if (event.key === 'End') store.setInspectorWidth(520);
-                }}
-                onPointerDown={(event) => {
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                }}
-                onPointerMove={(event) => {
-                  if (event.currentTarget.hasPointerCapture(event.pointerId))
-                    store.setInspectorWidth(
-                      event.currentTarget.parentElement!.getBoundingClientRect().right -
-                        event.clientX,
-                    );
-                }}
-                onPointerUp={(event) => {
-                  if (event.currentTarget.hasPointerCapture(event.pointerId))
-                    event.currentTarget.releasePointerCapture(event.pointerId);
-                }}
-              />
-              <aside
-                className="inspector-panel"
-                style={{ width: store.inspectorWidth }}
-                aria-label="Inspector"
-              >
-                <div className="section-heading">
-                  <h2>Inspector</h2>
-                  <button
-                    className="icon-button"
-                    aria-label="Close inspector"
-                    onClick={() => setInspectorOpen(false)}
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-                <div className="context-content">
-                  <PanelRight size={21} />
-                  <h3>Nothing selected</h3>
-                  <p>Properties will appear here when editor selection is available.</p>
-                  <span className="badge muted-badge">Editor unavailable</span>
-                </div>
-              </aside>
-            </>
-          )}
         </div>
         {store.consoleOpen && (
           <section className="execution-console" aria-label="Execution console">
@@ -377,7 +286,6 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
         confirmLabel="Reset layout"
         onConfirm={() => {
           store.resetLayout();
-          setInspectorOpen(true);
           toast({ title: 'Workspace layout reset', variant: 'success' });
         }}
       />

@@ -1,0 +1,197 @@
+import { describe, expect, it } from 'vitest';
+import { DraftSwarmDefinitionSchema, SwarmDefinitionSchema } from '@swarm-studio/domain';
+import { makeAgent, makeSwarm } from '../../domain/tests/fixtures.js';
+import {
+  SwarmEditorResponseSchema,
+  CreateSwarmRequestSchema,
+  UpdateSwarmRequestSchema,
+  validateSwarmDesign,
+  swarmSchemaDiagnostics,
+} from '../src/swarm-api.js';
+
+function design() {
+  const swarm = makeSwarm();
+  swarm.canvas.nodes.worker = { x: 10, y: 20 };
+  return swarm;
+}
+
+describe('swarm editor contracts and design validation', () => {
+  it('resolves exact published pins for independently configured instances', () => {
+    const swarm = design();
+    swarm.agentNodes.push({
+      ...swarm.agentNodes[0]!,
+      id: 'second',
+      overrides: { ...swarm.agentNodes[0]!.overrides, name: 'Other instance' },
+    });
+    swarm.canvas.nodes.second = { x: 100, y: 200 };
+    expect(validateSwarmDesign(swarm, [makeAgent()])).toEqual([]);
+    const wrongVersion = { ...makeAgent(), versionId: 'custom-v2' };
+    expect(
+      validateSwarmDesign(swarm, [wrongVersion]).filter(
+        (issue) => issue.code === 'agent.unresolved_version',
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('returns missing-reference diagnostics without discarding a draft', () => {
+    const { publishedAt: _publishedAt, ...source } = design();
+    expect(_publishedAt).toBeDefined();
+    const draft = DraftSwarmDefinitionSchema.parse({ ...source, state: 'draft', versionId: null });
+    expect(CreateSwarmRequestSchema.safeParse({ value: draft }).success).toBe(true);
+    expect(UpdateSwarmRequestSchema.safeParse({ value: draft, expectedRevision: 0 }).success).toBe(
+      true,
+    );
+    expect(validateSwarmDesign(draft, [])).toContainEqual(
+      expect.objectContaining({
+        severity: 'error',
+        code: 'agent.unresolved_version',
+        nodeId: 'worker',
+      }),
+    );
+  });
+
+  it('rejects duplicate and unreferenced agent versions in editor projections', () => {
+    const resource = { value: design(), revision: 0, archivedAt: null };
+    expect(
+      SwarmEditorResponseSchema.safeParse({ resource, agents: [makeAgent()], diagnostics: [] })
+        .success,
+    ).toBe(true);
+    expect(
+      SwarmEditorResponseSchema.safeParse({
+        resource,
+        agents: [makeAgent(), makeAgent()],
+        diagnostics: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      SwarmEditorResponseSchema.safeParse({
+        resource,
+        agents: [makeAgent('other')],
+        diagnostics: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      SwarmEditorResponseSchema.safeParse({
+        resource,
+        agents: [],
+        diagnostics: validateSwarmDesign(resource.value, []),
+      }).success,
+    ).toBe(true);
+  });
+
+  it('checks input defaults and reduced numeric/cost limits against pinned versions', () => {
+    const swarm = design();
+    const node = swarm.agentNodes[0]!;
+    node.overrides.inputDefaults = { objective: 10 };
+    node.overrides.limits = { maxTurns: 21, maxTokens: null, costAccounting: 'best_effort' };
+    const agent = makeAgent();
+    agent.limits.maxTokens = 100;
+    agent.limits.costAccounting = 'required';
+    expect(validateSwarmDesign(swarm, [agent]).map((issue) => issue.code)).toEqual([
+      'override.input_default',
+      'override.limit',
+      'override.limit',
+      'override.cost_accounting',
+    ]);
+    node.overrides.inputDefaults = { objective: 'A valid question' };
+    node.overrides.limits = { maxTurns: 10, maxTokens: 50, costAccounting: 'required' };
+    expect(validateSwarmDesign(swarm, [agent])).toEqual([]);
+    node.overrides.inputDefaults = { unknown: 'text' };
+    expect(validateSwarmDesign(swarm, [agent])[0]?.code).toBe('override.input_default');
+  });
+
+  it('checks edge node existence and handle directions without inventing compatibility', () => {
+    const swarm = design();
+    swarm.dataConnections.push({
+      id: 'wire',
+      source: { nodeId: 'worker', portId: 'objective' },
+      target: { nodeId: 'missing', portId: 'result' },
+      enabled: true,
+      delivery: 'on_output',
+      activation: 'when_ready',
+      mapping: { kind: 'identity' },
+      correlation: 'preserve',
+      queue: 'fifo',
+      required: true,
+    });
+    const issues = validateSwarmDesign(swarm, [makeAgent()]);
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        code: 'connection.port_missing',
+        connectionId: 'wire',
+        nodeId: 'worker',
+      }),
+    );
+    expect(issues).toContainEqual(
+      expect.objectContaining({
+        code: 'connection.node_missing',
+        connectionId: 'wire',
+        nodeId: 'missing',
+      }),
+    );
+    swarm.dataConnections[0]!.source.portId = 'result';
+    swarm.dataConnections[0]!.target = { nodeId: 'worker', portId: 'objective' };
+    expect(validateSwarmDesign(swarm, [makeAgent()])).toEqual([]);
+  });
+
+  it('checks exposed port addresses and communication endpoints', () => {
+    const swarm = design();
+    swarm.inputs.push({
+      port: makeAgent().inputPorts[0]!,
+      targets: [{ nodeId: 'worker', portId: 'result' }],
+    });
+    swarm.outputs.push({
+      port: makeAgent().outputPorts[0]!,
+      source: { nodeId: 'worker', portId: 'objective' },
+    });
+    swarm.communicationChannels.push({
+      id: 'talk',
+      senderId: 'worker',
+      recipientId: 'missing',
+      enabled: true,
+      allowedMessageTypes: ['conversation'],
+      maxMessageBytes: 1024,
+      maxMessages: null,
+      rateLimit: null,
+      approval: 'always',
+      activatesRecipient: false,
+    });
+    const codes = validateSwarmDesign(swarm, [makeAgent()]).map((issue) => issue.code);
+    expect(codes).toContain('communication.node_missing');
+    expect(codes.filter((code) => code === 'connection.port_missing')).toHaveLength(2);
+  });
+
+  it('checks layout membership and warns for absent optional positions', () => {
+    const swarm = design();
+    delete swarm.canvas.nodes.worker;
+    swarm.canvas.nodes.orphan = { x: 0, y: 0 };
+    expect(validateSwarmDesign(swarm, [makeAgent()])).toEqual([
+      expect.objectContaining({ code: 'layout.node_missing', severity: 'error', nodeId: 'orphan' }),
+      expect.objectContaining({
+        code: 'layout.position_missing',
+        severity: 'warning',
+        nodeId: 'worker',
+      }),
+    ]);
+  });
+
+  it('keeps structural diagnostics actionable without submitted values', () => {
+    const swarm = design();
+    swarm.agentNodes[0]!.id = 'SECRET_DUPLICATE_VALUE';
+    swarm.agentNodes.push({ ...swarm.agentNodes[0]! });
+    const parsed = SwarmDefinitionSchema.safeParse(swarm);
+    expect(parsed.success).toBe(false);
+    if (parsed.success) throw new Error('Expected invalid fixture');
+    const diagnostics = swarmSchemaDiagnostics(parsed.error);
+    expect(diagnostics).toContainEqual(
+      expect.objectContaining({ message: 'Duplicate node identifier' }),
+    );
+    expect(JSON.stringify(diagnostics)).not.toContain('SECRET_DUPLICATE_VALUE');
+  });
+
+  it('rejects cyclic/deep values before recursive parsing', () => {
+    const cyclic: { self?: unknown } = {};
+    cyclic.self = cyclic;
+    expect(validateSwarmDesign(cyclic, [])[0]?.code).toBe('json.bounds');
+  });
+});

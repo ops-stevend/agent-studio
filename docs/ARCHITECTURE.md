@@ -32,6 +32,28 @@ credential references produce warnings so imported definitions remain inspectabl
 and their grants can be revoked. Later execution services must resolve references
 and enforce authorization before invocation.
 
+SWARM-006 is implementing a React Flow designer and Swarm Library against actual
+Fastify/SQLite resources. The canonical editable state is a domain swarm definition
+in a dedicated Zustand store. React Flow nodes and edges are projections, not a
+second persisted graph. Selection, gesture history, and the local graph clipboard
+remain editor state. Layout positions and viewport live in the definition.
+
+`packages/shared/swarm-api` defines resource/list/history responses, design
+diagnostics, and an editor projection containing the resource plus unique exact
+published agent versions. The server resolves version pins, never substitutes a
+current draft, and keeps missing references visible as diagnostics. The agent
+palette separately queries the latest publication per active agent owner, including
+owners with newer drafts. Existing nodes change version only through an explicit
+upgrade of that instance.
+
+Autosave serializes requests using owner-revision compare-and-swap. Each request
+captures a local edit generation; its acknowledgment advances the saved generation
+and revision without replacing newer local edits. Conflicts/errors pause the queue.
+Drafts may preserve semantic design errors; publication checks the current design
+transactionally. These checks cover reference/endpoint integrity and approved
+overrides, not full future graph compatibility or authorization. See
+[ADR0006](adr/0006-visual-canvas.md) and the [Studio guide](SWARM_STUDIO.md).
+
 The local-first, single-user application uses strict TypeScript, pnpm workspaces,
 React/Vite, XYFlow, Tailwind/shadcn, Zustand, TanStack Query, Fastify, SQLite/Drizzle,
 Zod/Ajv, SSE, Vitest, and Playwright. Foundation dependency versions are pinned

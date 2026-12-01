@@ -11,6 +11,7 @@ import { parseEnvironment, type ServerConfig } from './config.js';
 import { createLogger } from './logger.js';
 import { registerShellApi } from './shell-api.js';
 import { registerAgentApi } from './agent-api.js';
+import { registerSwarmApi } from './swarm-api.js';
 import type { AgentCatalog } from '@swarm-studio/shared/agent-api';
 
 interface AppOptions {
@@ -90,6 +91,7 @@ export async function buildApp(options: AppOptions = {}) {
   if (options.database) app.addHook('onClose', async () => options.database!.close());
   await registerShellApi(app, options.database);
   await registerAgentApi(app, options.database, options.agentCatalog);
+  await registerSwarmApi(app, options.database);
 
   if (options.staticRoot) {
     await access(join(options.staticRoot, 'index.html'));
