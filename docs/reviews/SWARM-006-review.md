@@ -165,9 +165,9 @@ CI remains a delivery gate and is not represented as passing by this review.
 - Expected/follow-up: use a router-level blocker for all internal navigation,
   retaining unload protection. Test cancellation and confirmation for links,
   back/forward and command navigation, including pending/failed autosaves.
-- Status: accepted minor follow-up. Save before such navigation; document this
-  limitation is recorded in `docs/SWARM_STUDIO.md`. Existing saved records and immutable versions
-  are unaffected.
+- Status: accepted minor follow-up. Save before such navigation; the limitation
+  is recorded in `docs/SWARM_STUDIO.md`. Existing saved records and immutable
+  versions are unaffected.
 
 ## Acceptance assessment
 
