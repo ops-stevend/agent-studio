@@ -220,3 +220,27 @@ export const conversationHandles = {
   input: '/communication/in',
   output: '/communication/out',
 } as const;
+
+/** Keep toolbar additions visibly offset; explicit drop coordinates remain untouched. */
+export function freeCascadePosition(
+  value: SwarmDefinition,
+  origin: { x: number; y: number },
+): { x: number; y: number } {
+  const occupied = [...value.agentNodes, ...value.controlNodes]
+    .map((node) => value.canvas.nodes[node.id])
+    .filter((position): position is { x: number; y: number } => Boolean(position));
+  for (let step = 0; step <= occupied.length * 2; step++) {
+    const candidate = { x: origin.x + step * 40, y: origin.y + step * 40 };
+    if (
+      !occupied.some(
+        (position) =>
+          Math.abs(position.x - candidate.x) < 30 && Math.abs(position.y - candidate.y) < 30,
+      )
+    )
+      return candidate;
+  }
+  return {
+    x: origin.x + (occupied.length * 2 + 1) * 40,
+    y: origin.y + (occupied.length * 2 + 1) * 40,
+  };
+}

@@ -49,7 +49,19 @@ test('canvas adds independent instances, edits, undoes, copies and persists grap
   await openNew(page, `Canvas team ${Date.now()}`);
   const id = page.url().split('/').at(-1)!;
   const add = page.getByRole('button', { name: `Add ${agent.value.name} to canvas`, exact: true });
-  await add.click();
+  const canvas = page.getByLabel('Swarm canvas', { exact: true });
+  const transfer = await page.evaluateHandle(() => new DataTransfer());
+  await page
+    .locator('.studio-library-agent')
+    .filter({ hasText: agent.value.name })
+    .dispatchEvent('dragstart', { dataTransfer: transfer });
+  const canvasBox = (await canvas.boundingBox())!;
+  await canvas.dispatchEvent('drop', {
+    dataTransfer: transfer,
+    clientX: canvasBox.x + 100,
+    clientY: canvasBox.y + 160,
+  });
+  await expect(page.locator('.react-flow__node')).toHaveCount(1);
   await add.click();
   await expect(page.locator('.react-flow__node')).toHaveCount(2);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -58,6 +70,13 @@ test('canvas adds independent instances, edits, undoes, copies and persists grap
   await expect(page.locator('.react-flow__node')).toHaveCount(2);
   await page.locator('.react-flow__node').last().click();
   await page.getByLabel('Instance name', { exact: true }).fill('Independent instance');
+  const title = page.locator('.react-flow__node').last().locator('.studio-node-title');
+  const titleBox = (await title.boundingBox())!;
+  await page.mouse.move(titleBox.x + 30, titleBox.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(titleBox.x + 70, titleBox.y + 65, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await title.boundingBox())!.y).toBeGreaterThan(titleBox.y + 10);
   await page.getByRole('button', { name: 'Copy selected nodes', exact: true }).click();
   await page.getByRole('button', { name: 'Paste', exact: true }).click();
   await expect(page.locator('.react-flow__node')).toHaveCount(3);
@@ -153,4 +172,53 @@ test('50-node canvas restores persisted layout and supports selection and undo',
     body: `50-node load and fit completed in ${Date.now() - start}ms`,
     contentType: 'text/plain',
   });
+});
+
+test('published agent updates remain pinned until an explicit instance upgrade', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await expect(page.getByText('Local API connected', { exact: true })).toBeVisible();
+  const original = await publishedAgent(request);
+  await openNew(page, `Version pin test ${Date.now()}`);
+  const id = page.url().split('/').at(-1)!;
+  await page
+    .getByRole('button', { name: `Add ${original.value.name} to canvas`, exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Save now', exact: true }).click();
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+  const agentEndpoint = `http://127.0.0.1:3001/api/agents/${original.value.id}`;
+  const draftResponse = await request.post(`${agentEndpoint}/draft`, {
+    data: { versionId: original.value.versionId, expectedRevision: original.revision },
+  });
+  const draft = await draftResponse.json();
+  expect(draftResponse.ok(), JSON.stringify(draft)).toBe(true);
+  // An owner with a newer draft still exposes its published agent to the palette.
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: `Add ${original.value.name} to canvas`, exact: true }),
+  ).toBeVisible();
+  const publication = await request.post(`${agentEndpoint}/publish`, {
+    data: { expectedRevision: draft.revision },
+  });
+  const next = await publication.json();
+  expect(publication.ok(), JSON.stringify(next)).toBe(true);
+  await page.reload();
+  await page.locator('.react-flow__node').click();
+  await expect(page.getByRole('complementary', { name: 'Node inspector' })).toContainText(
+    original.value.versionId,
+  );
+  await page
+    .getByLabel('Upgrade to published version', { exact: true })
+    .selectOption(next.value.versionId);
+  await page.getByRole('button', { name: 'Review and upgrade instance', exact: true }).click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Upgrade instance', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Save now', exact: true }).click();
+  await expect(page.getByText('Saved locally', { exact: true })).toBeVisible();
+  const saved = await (await request.get(`http://127.0.0.1:3001/api/swarms/${id}`)).json();
+  expect(saved.value.agentNodes[0].definition.versionId).toBe(next.value.versionId);
 });

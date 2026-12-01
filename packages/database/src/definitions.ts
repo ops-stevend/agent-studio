@@ -172,13 +172,11 @@ export class DefinitionRepository {
           limit + 1,
         ) as { id: string; revision: number; version_id: string }[];
       return {
-        items: rows
-          .slice(0, limit)
-          .map((row) => ({
-            value: this.getAgentVersion(row.id, row.version_id),
-            revision: row.revision,
-            archivedAt: null,
-          })),
+        items: rows.slice(0, limit).map((row) => ({
+          value: this.getAgentVersion(row.id, row.version_id),
+          revision: row.revision,
+          archivedAt: null,
+        })),
         nextCursor: rows.length > limit ? rows[limit - 1]!.id : null,
       };
     });

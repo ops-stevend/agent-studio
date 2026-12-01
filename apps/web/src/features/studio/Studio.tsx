@@ -50,6 +50,7 @@ import {
   emptySwarm,
   serializeLocalSwarm,
   conversationHandles,
+  freeCascadePosition,
 } from './graph.js';
 import { createStudioStore } from './store.js';
 import { AutosaveQueue, type SaveStatus } from './autosave.js';
@@ -298,9 +299,12 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
     return () => document.removeEventListener('keydown', keyboard);
   }, [readOnly, working, store]);
   function position() {
-    return flow.screenToFlowPosition(
-      { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 },
-      { snapToGrid: snap },
+    return freeCascadePosition(
+      store.getState().value,
+      flow.screenToFlowPosition(
+        { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 },
+        { snapToGrid: snap },
+      ),
     );
   }
   function insertAgent(agent: PublishedAgentDefinition, point = position()) {

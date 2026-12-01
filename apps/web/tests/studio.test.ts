@@ -16,6 +16,7 @@ import {
   upgradeProblems,
   serializeLocalSwarm,
   conversationHandles,
+  freeCascadePosition,
 } from '../src/features/studio/graph.js';
 import { openDatabase, DefinitionRepository } from '../../../packages/database/src/index.js';
 import { createStudioStore } from '../src/features/studio/store.js';
@@ -174,6 +175,13 @@ describe('studio graph editing', () => {
     store.getState().undo();
     expect(store.getState().value.name).toBe(graph.name);
     expect(store.getState().value.canvas.viewport).toEqual({ x: 10, y: 20, zoom: 0.7 });
+  });
+  it('cascades toolbar additions away from occupied agent and control anchors', () => {
+    let value: SwarmDefinition = addAgent(emptySwarm(), agent, { x: 100, y: 100 });
+    value = addControl(value, 'end', { x: 140, y: 140 });
+    expect(freeCascadePosition(value, { x: 100, y: 100 })).toEqual({ x: 180, y: 180 });
+    expect(freeCascadePosition(value, { x: 500, y: 200 })).toEqual({ x: 500, y: 200 });
+    expect(value.canvas.nodes[value.agentNodes[0]!.id]).toEqual({ x: 100, y: 100 });
   });
   it('supports fifty instances through copy/paste without losing unique graph identities', () => {
     const store = createStudioStore(addAgent(emptySwarm(), agent, { x: 0, y: 0 }), 0);

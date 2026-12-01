@@ -125,3 +125,7 @@ The matching backend exposes `GET /api/swarms/:id/versions` for history and
 `GET /api/swarms/:id/export?versionId=...` exports an exact publication. The
 projection includes unique exact resolved agent versions plus diagnostics; it
 never substitutes a newer reusable-agent version for a missing pin.
+
+Save and wait for **Saved locally** before browser back/forward or command-palette
+navigation. Those paths bypass the ordinary-link unsaved-change confirmation;
+closing or reloading uses the browser warning.

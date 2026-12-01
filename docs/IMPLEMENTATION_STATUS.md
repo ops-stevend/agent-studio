@@ -6,9 +6,9 @@ SWARM-002 is implemented, independently accepted, and merged in PR#3 with passin
 SWARM-003 persistence is accepted and merged in PR#4 with passing CI.
 SWARM-004 shell is accepted and merged in PR#5 with passing CI.
 SWARM-005 is independently accepted with minor findings and merged in PR#6 with passing CI.
-SWARM-006 visual canvas is in progress. Continuous implementation remains authorized.
+SWARM-006 visual canvas is implemented and independently accepted with minor findings; PR#7 delivery pending. Continuous implementation remains authorized.
 
-Implemented: **5/20**. Independently accepted: **5/20**. Completion: **25%**.
+Implemented: **6/20**. Independently accepted: **6/20**. Completion: **30%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
@@ -17,7 +17,7 @@ Implemented: **5/20**. Independently accepted: **5/20**. Completion: **25%**.
 | SWARM-003     | Persistence and versioning            | Complete    | Accepted |
 | SWARM-004     | Application shell                     | Complete    | Accepted |
 | SWARM-005     | Custom Agent Builder                  | Complete    | Accepted |
-| SWARM-006     | Visual swarm canvas                   | In progress | Pending  |
+| SWARM-006     | Visual swarm canvas                   | Complete    | Accepted |
 | SWARM-007     | Typed connections and control nodes   | Pending     | Pending  |
 | SWARM-008     | Communication policies and validation | Pending     | Pending  |
 | SWARM-009     | Durable execution engine              | Pending     | Pending  |
@@ -50,20 +50,22 @@ Implemented: **5/20**. Independently accepted: **5/20**. Completion: **25%**.
 - Active milestone SWARM-006; branch `feat/swarm-006-canvas`.
 - SWARM-001–005 merged in PRs#2–#6; PR#6 merge9081f0573921f39414bf63b65a61b748546d65d1.
   Both corrected-checkpoint CI runs passed; merged feature branches deleted.
-- Baseline141unit/integrationtests20files,11Chromiumtests, strict types/lint/build pass.
-- SWARM005 independent acceptance with minor findings; browserBack/palette dirty
-  navigation gap remains documented. No AI runtime or secret-store success claimed.
-- SWARM006 ownership: metadataagent shared swarm API/design diagnostics; backendagent
-  swarm CRUD/editor projections/CAS; frontendagent entire features/studio +state;
-  lead swarm library/routes/shell/package integration/E2E/docs/GitHub.
-- ReactFlow13.0.3 stable metadata verified; official docs checked. Domain graph is
-  authoritative; ReactFlow nodes project pinned versions/layout only.
-- Autosave serializes writes, tracks generation/revision, preserves newer edits,
-  and stops on conflict. Unknown draft references remain inspectable diagnostics.
-- Basic boundary/end controls editable; complexcontrols and typedconnectionediting
-  arrive007, fullgraphpolicyvalidation008. Execution remains unavailable.
-- Lead exclusively runs browser/build output; coordinate shared builds.
-- Next integrate API/canvas/library, verify50nodes and complete006 review/delivery.
+- SWARM006 final verification:171unit/integrationtests23filespassed20.61s,
+  14Chromiumtests48.3s, strict types/lint/productionbuildpass. No providerexecution.
+- Independent review: `docs/reviews/SWARM-006-review.md`; completion evidence:
+  `docs/reviews/SWARM-006-completion.md`. Accepted with minor navigation finding.
+- PR#7 https://github.com/ops-stevend/agent-studio/pull/7 ; initialcheckpointee37ac0.
+  CIcaughtformatting in DBhelper, corrected locally; correctedpushpending.
+- Six review defects fixed: revisionrebasing, localexportformat, draftownerpalette,
+  publicationeditlock, reservedcommunicationhandles, exactdraggedversionresolution.
+- Basic controls/preservededges are realmetadata; advancedcontrols/connectionediting
+  arrive007, fullpolicyvalidation008, execution009. Currentpalette resolves latest
+  publication evenwithnewerdraft; existinginstancepinsneverautoupgrade.
+- Autosave serializeswrites/generationCAS, preservesneweredits andpausesonconflict.
+- Browserback/palette unsavednavigation gap documented; savebeforeleaving.
+- Lead exclusively runs browsers/sharedoutput commands; neverbuildwhilebrowserruns
+  (watcherrestarts invalidatedoneverificationrun, isolated14/14passedafterward).
+- Next pushverifiedcorrection, requireCI, merge/cleanup, then SWARM007.
 
 ## Local tooling and authorization
 
