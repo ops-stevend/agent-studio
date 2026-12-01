@@ -16,9 +16,18 @@ identity, runtime configuration, typed ports, tool grants, and behavior, with
 validation, a node preview, immutable publishing, and version history.
 See the [Agent Builder guide](docs/AGENT_BUILDER.md).
 
+**In progress: SWARM-006 Visual Swarm Studio.** The implementation adds a React
+Flow canvas and Swarm Library with published-agent instances, instance overrides,
+layout/viewport persistence, undo/redo, copy/paste, revisioned autosave, and swarm
+versioning/import/export. Verification and independent acceptance are tracked in
+[implementation status](docs/IMPLEMENTATION_STATUS.md). See the
+[Swarm Studio guide](docs/SWARM_STUDIO.md) for current controls and limits.
+
 Runtime and tool catalogs currently describe configuration only: the default
 runtime profile is **Custom configuration**, the tool catalog is empty, and no
-provider executes an agent. Graph editing and execution arrive in later milestones.
+provider executes an agent. Connection editing and advanced controls arrive in
+SWARM-007, full graph/communication validation in SWARM-008, and the execution
+engine in SWARM-009.
 No credentials are needed. Credential references are metadata; protected secret
 storage is not implemented.
 

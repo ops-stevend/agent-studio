@@ -1,0 +1,1026 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { useStore } from 'zustand';
+import {
+  ReactFlow,
+  ReactFlowProvider,
+  Background,
+  Controls,
+  MiniMap,
+  useReactFlow,
+  type Edge,
+  type NodeChangeset,
+} from '@xyflow/react';
+import {
+  ArrowLeft,
+  Bot,
+  CheckCircle2,
+  Copy,
+  Download,
+  Flag,
+  Focus,
+  GripVertical,
+  LogIn,
+  LogOut,
+  Plus,
+  Redo2,
+  Save,
+  Search,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
+import type { PublishedAgentDefinition } from '@swarm-studio/domain';
+import {
+  validateSwarmDesign,
+  SwarmEditorResponseSchema,
+  type SwarmEditorResponse,
+  type SwarmDiagnostic,
+} from '@swarm-studio/shared/swarm-api';
+import { AgentResourceSchema } from '@swarm-studio/shared/agent-api';
+import { Button, ConfirmDialog, Input } from '../../components/ui/index.js';
+import { ApiError, apiRequest } from '../../lib/api.js';
+import { useEditorStore } from '../../stores/editor.js';
+import { TextField } from '../agents/fields.js';
+import { studioApi, usePublishedAgents, useSwarmEditor } from './api.js';
+import {
+  addAgent,
+  addControl,
+  emptySwarm,
+  serializeLocalSwarm,
+  conversationHandles,
+} from './graph.js';
+import { createStudioStore } from './store.js';
+import { AutosaveQueue, type SaveStatus } from './autosave.js';
+import { CanvasNode, type CanvasFlowNode } from './components/CanvasNode.js';
+import { InstanceInspector } from './components/InstanceInspector.js';
+import '@xyflow/react/dist/style.css';
+import './studio.css';
+const nodeTypes = { agent: CanvasNode, control: CanvasNode };
+export function Studio() {
+  const { id, versionId } = useParams<{ id: string; versionId: string }>();
+  const query = useSwarmEditor(id, versionId);
+  if (!id) return <NewSwarm />;
+  if (query.isPending)
+    return (
+      <div className="page" role="status">
+        Opening swarm studio…
+      </div>
+    );
+  if (query.isError)
+    return (
+      <div className="page error-banner" role="alert">
+        {query.error.message}
+        <Button onClick={() => void query.refetch()}>Retry swarm</Button>
+      </div>
+    );
+  return (
+    <ReactFlowProvider>
+      <StudioEditor key={`${id}:${versionId ?? ''}`} initial={query.data} />
+    </ReactFlowProvider>
+  );
+}
+function NewSwarm() {
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <div className="page studio-new">
+      <Link className="agent-back" to="/swarms">
+        <ArrowLeft size={14} />
+        Swarm library
+      </Link>
+      <p className="eyebrow">Composition starts here</p>
+      <h1>
+        A team built around your idea<span className="heading-dot">.</span>
+      </h1>
+      <p className="page-description">
+        Create a swarm, then bring published agents together on an open canvas.
+      </p>
+      <form
+        className="panel studio-new-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setBusy(true);
+          setError('');
+          void studioApi
+            .create({ ...emptySwarm(), name })
+            .then((resource) => navigate(`/studio/${resource.value.id}`))
+            .catch((cause: unknown) =>
+              setError(cause instanceof Error ? cause.message : 'Unable to create swarm.'),
+            )
+            .finally(() => setBusy(false));
+        }}
+      >
+        <TextField
+          label="Swarm name"
+          value={name}
+          placeholder="e.g. Field research team"
+          onChange={setName}
+        />
+        <Button type="submit" disabled={!name.trim() || busy}>
+          <Plus size={16} />
+          {busy ? 'Creating…' : 'Create swarm'}
+        </Button>
+        {error && (
+          <p role="alert" className="ui-field-error">
+            {error}
+          </p>
+        )}
+      </form>
+    </div>
+  );
+}
+function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
+  const [store] = useState(() =>
+    createStudioStore(initial.resource.value, initial.resource.revision),
+  );
+  const value = useStore(store, (state) => state.value);
+  const generation = useStore(store, (state) => state.generation);
+  const savedGeneration = useStore(store, (state) => state.savedGeneration);
+  const revision = useStore(store, (state) => state.revision);
+  const selected = useStore(store, (state) => state.selected);
+  const selectedEdge = useStore(store, (state) => state.selectedEdge);
+  const canUndo = useStore(store, (state) => state.past.length > 0);
+  const canRedo = useStore(store, (state) => state.future.length > 0);
+  const canPaste = useStore(store, (state) =>
+    Boolean(state.clipboard?.agentNodes.length || state.clipboard?.controlNodes.length),
+  );
+  const [agents, setAgents] = useState<PublishedAgentDefinition[]>(initial.agents);
+  const [search, setSearch] = useState('');
+  const [agentCursor, setAgentCursor] = useState('');
+  const library = usePublishedAgents(search, agentCursor);
+  const [status, setStatus] = useState<SaveStatus>('saved');
+  const [error, setError] = useState('');
+  const [serverDiagnostics, setServerDiagnostics] = useState<SwarmDiagnostic[]>([]);
+  const [working, setWorking] = useState(false);
+  const [reload, setReload] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<string>();
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [selectionNotice, setSelectionNotice] = useState('');
+  const layout = useEditorStore();
+  const [snap, setSnap] = useState(true);
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const flow = useReactFlow<CanvasFlowNode>();
+  const queue = useRef<AutosaveQueue | null>(null);
+  const readOnly = value.state === 'published' || Boolean(initial.resource.archivedAt);
+  const dirty = generation !== savedGeneration;
+  const diagnostics = useMemo(() => validateSwarmDesign(value, agents), [value, agents]);
+  const registerAgent = useCallback(
+    (agent: PublishedAgentDefinition) =>
+      setAgents((current) =>
+        current.some((item) => item.id === agent.id && item.versionId === agent.versionId)
+          ? current
+          : [...current, agent],
+      ),
+    [],
+  );
+  useEffect(() => {
+    if (readOnly) return;
+    const autosave = new AutosaveQueue(
+      store,
+      (snapshot, expectedRevision) => studioApi.save(snapshot.id, snapshot, expectedRevision),
+      (next, cause) => {
+        setStatus(next);
+        if (cause instanceof Error)
+          setError(
+            cause instanceof ApiError && cause.status === 409
+              ? 'This swarm changed in another tab. Local edits are preserved. Export your local graph before reloading.'
+              : cause.message,
+          );
+        else if (next === 'saved') setError('');
+        if (cause instanceof ApiError) setServerDiagnostics(cause.diagnostics);
+      },
+    );
+    queue.current = autosave;
+    const unsubscribe = store.subscribe((next, previous) => {
+      if (next.generation !== previous.generation) autosave.schedule();
+    });
+    return () => {
+      unsubscribe();
+      autosave.dispose();
+      queue.current = null;
+    };
+  }, [store, readOnly]);
+  useEffect(() => {
+    const before = (event: BeforeUnloadEvent) => {
+      if (dirty) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', before);
+    if (!dirty) return () => window.removeEventListener('beforeunload', before);
+    const link = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+        return;
+      const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+      if (
+        !(anchor instanceof HTMLAnchorElement) ||
+        anchor.hasAttribute('download') ||
+        anchor.target === '_blank'
+      )
+        return;
+      const url = new URL(anchor.href, window.location.href);
+      if (
+        url.origin !== window.location.origin ||
+        (url.pathname === window.location.pathname && url.search === window.location.search)
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingNavigation(`${url.pathname}${url.search}${url.hash}`);
+    };
+    document.addEventListener('click', link, true);
+    return () => {
+      window.removeEventListener('beforeunload', before);
+      document.removeEventListener('click', link, true);
+    };
+  }, [dirty]);
+  useEffect(() => {
+    if (readOnly || working) return;
+    const keyboard = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      )
+        return;
+      if (!(event.ctrlKey || event.metaKey)) {
+        if (event.key === 'Delete' || event.key === 'Backspace') {
+          event.preventDefault();
+          store.getState().remove();
+        }
+        return;
+      }
+      switch (event.key.toLowerCase()) {
+        case 'z':
+          event.preventDefault();
+          if (event.shiftKey) store.getState().redo();
+          else store.getState().undo();
+          break;
+        case 'y':
+          event.preventDefault();
+          store.getState().redo();
+          break;
+        case 'c':
+          if (store.getState().selected.length) {
+            event.preventDefault();
+            store.getState().copy();
+            setSelectionNotice('Selected nodes copied.');
+          }
+          break;
+        case 'v':
+          event.preventDefault();
+          store.getState().paste();
+          break;
+        case 'd':
+          event.preventDefault();
+          store.getState().duplicate();
+          break;
+        case 'a':
+          event.preventDefault();
+          store
+            .getState()
+            .select(
+              [...store.getState().value.agentNodes, ...store.getState().value.controlNodes].map(
+                (node) => node.id,
+              ),
+            );
+          break;
+        case 's':
+          event.preventDefault();
+          void queue.current?.flush();
+          break;
+      }
+    };
+    document.addEventListener('keydown', keyboard);
+    return () => document.removeEventListener('keydown', keyboard);
+  }, [readOnly, working, store]);
+  function position() {
+    return flow.screenToFlowPosition(
+      { x: window.innerWidth * 0.5, y: window.innerHeight * 0.45 },
+      { snapToGrid: snap },
+    );
+  }
+  function insertAgent(agent: PublishedAgentDefinition, point = position()) {
+    registerAgent(agent);
+    store.getState().edit((current) => addAgent(current, agent, point));
+    const next = store.getState().value.agentNodes.at(-1);
+    if (next) store.getState().select([next.id]);
+  }
+  async function resolveAgent(id: string, versionId: string, point?: { x: number; y: number }) {
+    setError('');
+    try {
+      const resource = await apiRequest(
+        `/api/agents/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}`,
+        AgentResourceSchema,
+      );
+      if (resource.value.state !== 'published')
+        throw new Error('Only published agent versions can be added.');
+      insertAgent(resource.value, point);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to add agent.');
+    }
+  }
+  const nodes = useMemo<CanvasFlowNode[]>(
+    () => [
+      ...value.agentNodes.map((node) => {
+        const agent = agents.find(
+          (item) =>
+            item.id === node.definition.definitionId &&
+            item.versionId === node.definition.versionId,
+        );
+        return {
+          id: node.id,
+          type: 'agent' as const,
+          position: value.canvas.nodes[node.id] ?? { x: 0, y: 0 },
+          selected: selected.includes(node.id),
+          data: {
+            name: node.overrides.name ?? agent?.name ?? 'Unresolved agent',
+            icon: agent?.icon ?? null,
+            runtime: agent?.runtime.runtimeId ?? node.definition.definitionId,
+            version: node.definition.versionId,
+            kind: 'agent',
+            inputs: agent?.inputPorts ?? [],
+            outputs: agent?.outputPorts ?? [],
+            valid:
+              Boolean(agent) &&
+              !diagnostics.some((issue) => issue.severity === 'error' && issue.nodeId === node.id),
+          },
+        };
+      }),
+      ...value.controlNodes.map((node) => ({
+        id: node.id,
+        type: 'control' as const,
+        position: value.canvas.nodes[node.id] ?? { x: 0, y: 0 },
+        selected: selected.includes(node.id),
+        data: {
+          name: node.name,
+          icon: null,
+          runtime: 'Control',
+          version: '',
+          kind: node.kind,
+          inputs: node.inputPorts,
+          outputs: node.outputPorts,
+          valid: !diagnostics.some(
+            (issue) => issue.severity === 'error' && issue.nodeId === node.id,
+          ),
+        },
+      })),
+    ],
+    [value, agents, selected, diagnostics],
+  );
+  const edges = useMemo<Edge[]>(
+    () => [
+      ...value.dataConnections.map((edge) => ({
+        id: edge.id,
+        source: edge.source.nodeId,
+        target: edge.target.nodeId,
+        sourceHandle: edge.source.portId,
+        targetHandle: edge.target.portId,
+        label: edge.condition ? 'Conditional data' : 'Data',
+        selected: selectedEdge === edge.id,
+        style: { stroke: edge.enabled ? 'var(--accent)' : 'var(--faint)' },
+        data: { kind: 'data' },
+      })),
+      ...value.communicationChannels.map((edge) => ({
+        id: edge.id,
+        source: edge.senderId,
+        target: edge.recipientId,
+        sourceHandle: conversationHandles.output,
+        targetHandle: conversationHandles.input,
+        label: 'Conversation permission',
+        selected: selectedEdge === edge.id,
+        style: { stroke: 'var(--green)', strokeDasharray: '5 5' },
+        data: { kind: 'conversation' },
+      })),
+    ],
+    [value.dataConnections, value.communicationChannels, selectedEdge],
+  );
+  function onNodesChange(changes: NodeChangeset<CanvasFlowNode>) {
+    const state = store.getState();
+    const selectionChanges = changes.getByType('select');
+    if (selectionChanges.length) {
+      const ids = new Set(state.selected);
+      for (const change of selectionChanges) {
+        if (change.selected) ids.add(change.id);
+        else ids.delete(change.id);
+      }
+      state.select([...ids]);
+    }
+    const moves = changes.getByType('position').filter((change) => change.position);
+    if (moves.length && !readOnly) {
+      let positions = { ...state.value.canvas.nodes };
+      for (const change of moves) {
+        if (change.type === 'position' && change.position)
+          positions = {
+            ...positions,
+            [change.id]: { ...positions[change.id], ...change.position },
+          };
+      }
+      const next = { ...state.value, canvas: { ...state.value.canvas, nodes: positions } };
+      if (state.gesture) state.preview(next);
+      else state.edit(next);
+    }
+  }
+  function exportLocal() {
+    try {
+      const blob = new Blob([serializeLocalSwarm(store.getState().value)], {
+        type: 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `${value.id}-local.json`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError(
+        'Correct invalid definition fields before exporting the local graph. Your local edits are preserved.',
+      );
+    }
+  }
+  async function action(name: 'publish' | 'draft') {
+    store.getState().setLocked(true);
+    setWorking(true);
+    setError('');
+    try {
+      if (name === 'publish') {
+        await queue.current?.flush();
+        if (store.getState().generation !== store.getState().savedGeneration)
+          throw new Error('Save or resolve the conflict before publishing.');
+      }
+      const state = store.getState();
+      const resource = await studioApi.action(value.id, name, {
+        expectedRevision: state.revision,
+        ...(name === 'draft' ? { versionId: value.versionId } : {}),
+      });
+      store.getState().replace(resource.value, resource.revision);
+      await client.invalidateQueries({ queryKey: ['swarms'] });
+      await client.invalidateQueries({ queryKey: ['swarm-editor'] });
+      if (name === 'draft') navigate(`/studio/${value.id}`);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) {
+        queue.current?.pause();
+        setStatus('conflict');
+      }
+      setError(
+        cause instanceof ApiError && cause.status === 409
+          ? 'This swarm changed in another tab. Local edits are preserved. Export your local graph before reloading.'
+          : cause instanceof Error
+            ? cause.message
+            : 'Action failed.',
+      );
+      if (cause instanceof ApiError) setServerDiagnostics(cause.diagnostics);
+    } finally {
+      store.getState().setLocked(false);
+      setWorking(false);
+    }
+  }
+  return (
+    <div className="studio-editor">
+      <div className="studio-toolbar">
+        <div className="studio-identity">
+          <Link to="/swarms" className="icon-button" aria-label="Swarm library">
+            <ArrowLeft size={17} />
+          </Link>
+          <div>
+            {readOnly ? (
+              <h1>{value.name}</h1>
+            ) : (
+              <Input
+                aria-label="Swarm name"
+                disabled={working}
+                value={value.name}
+                onChange={(event) =>
+                  store.getState().edit((current) => ({ ...current, name: event.target.value }))
+                }
+              />
+            )}
+            <span>
+              {value.state === 'published'
+                ? `Published ${value.versionId}`
+                : `Draft · revision ${revision}`}
+            </span>
+          </div>
+        </div>
+        <div className="studio-save-state" role="status">
+          <i className={`studio-save-dot ${status}`} />
+          {readOnly
+            ? 'Read only'
+            : status === 'saved'
+              ? 'Saved locally'
+              : status === 'saving'
+                ? 'Saving…'
+                : status === 'unsaved'
+                  ? 'Unsaved changes'
+                  : status === 'conflict'
+                    ? 'Save conflict'
+                    : 'Save failed'}
+        </div>
+        <div className="agent-actions">
+          <Button
+            variant="ghost"
+            disabled={!canUndo || readOnly || working}
+            aria-label="Undo"
+            onClick={() => store.getState().undo()}
+          >
+            <Undo2 size={16} />
+          </Button>
+          <Button
+            variant="ghost"
+            disabled={!canRedo || readOnly || working}
+            aria-label="Redo"
+            onClick={() => store.getState().redo()}
+          >
+            <Redo2 size={16} />
+          </Button>
+          <Button variant="secondary" onClick={exportLocal}>
+            <Download size={14} />
+            Export local JSON
+          </Button>
+          {readOnly ? (
+            <Button
+              disabled={working || Boolean(initial.resource.archivedAt)}
+              onClick={() => void action('draft')}
+            >
+              Create new draft
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                disabled={working}
+                onClick={() => {
+                  if (status === 'error') queue.current?.retry();
+                  else void queue.current?.flush();
+                }}
+              >
+                <Save size={14} />
+                Save now
+              </Button>
+              <Button
+                disabled={
+                  working ||
+                  status === 'conflict' ||
+                  diagnostics.some((issue) => issue.severity === 'error')
+                }
+                onClick={() => void action('publish')}
+              >
+                Publish swarm
+              </Button>
+            </>
+          )}
+          <span className="badge muted-badge">Execution unavailable</span>
+        </div>
+      </div>
+      {error && (
+        <div className="studio-error error-banner" role="alert">
+          <span>{error}</span>
+          {status === 'conflict' && (
+            <Button variant="secondary" onClick={() => setReload(true)}>
+              Reload saved graph
+            </Button>
+          )}
+        </div>
+      )}
+      <div className="studio-workspace">
+        <aside className="studio-library" aria-label="Node library">
+          <div className="studio-panel-title">
+            <h2>Build your team</h2>
+            <span className="badge">LIBRARY</span>
+          </div>
+          <div className="studio-library-search">
+            <Search size={14} />
+            <Input
+              aria-label="Search published agents"
+              placeholder="Find an agent…"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setAgentCursor('');
+              }}
+            />
+          </div>
+          <p className="studio-library-label">Published agents</p>
+          {library.isPending ? (
+            <p role="status" className="agent-help">
+              Loading agents…
+            </p>
+          ) : library.isError ? (
+            <p role="alert" className="ui-field-error">
+              {library.error.message}
+            </p>
+          ) : library.data.items.length === 0 ? (
+            <div className="studio-library-empty">
+              <Bot size={24} />
+              <p>No published agents found.</p>
+              <Link className="agent-text-link" to="/agents">
+                Create and publish an agent
+              </Link>
+            </div>
+          ) : (
+            library.data.items.map((resource) => {
+              const agent = resource.value;
+              if (agent.state !== 'published') return null;
+              return (
+                <div
+                  className="studio-library-agent"
+                  key={agent.id}
+                  draggable={!readOnly && !working}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(
+                      'application/swarm-agent',
+                      JSON.stringify({ id: agent.id, versionId: agent.versionId }),
+                    );
+                    event.dataTransfer.effectAllowed = 'copy';
+                  }}
+                >
+                  <span className="studio-library-avatar">{agent.icon || <Bot size={18} />}</span>
+                  <div>
+                    <strong>{agent.name}</strong>
+                    <span>
+                      {agent.runtime.runtimeId} · {agent.inputPorts.length} in /{' '}
+                      {agent.outputPorts.length} out
+                    </span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Add ${agent.name} to canvas`}
+                    disabled={readOnly || working}
+                    onClick={() => insertAgent(agent)}
+                  >
+                    <Plus size={15} />
+                  </Button>
+                </div>
+              );
+            })
+          )}
+          <div className="agent-actions">
+            {agentCursor && (
+              <Button variant="ghost" onClick={() => setAgentCursor('')}>
+                First page
+              </Button>
+            )}
+            {library.data?.nextCursor && (
+              <Button variant="ghost" onClick={() => setAgentCursor(library.data!.nextCursor!)}>
+                Next page
+              </Button>
+            )}
+          </div>
+          <p className="studio-library-label">Deterministic controls</p>
+          {(
+            [
+              { kind: 'swarm_input', name: 'Swarm input', Icon: LogIn },
+              { kind: 'swarm_output', name: 'Swarm output', Icon: LogOut },
+              { kind: 'end', name: 'End', Icon: Flag },
+            ] as const
+          ).map(({ kind, name, Icon }) => (
+            <button
+              className="studio-control-choice"
+              key={kind}
+              disabled={readOnly || working}
+              draggable={!readOnly && !working}
+              onDragStart={(event) => event.dataTransfer.setData('application/swarm-control', kind)}
+              onClick={() => {
+                store.getState().edit((current) => addControl(current, kind, position()));
+                const node = store.getState().value.controlNodes.at(-1);
+                if (node) store.getState().select([node.id]);
+              }}
+            >
+              <Icon size={16} />
+              {name}
+              <Plus size={13} />
+            </button>
+          ))}
+          <p className="agent-help studio-library-future">
+            Router, join, transform and human approval configuration arrive in SWARM-007.
+          </p>
+          <p className="agent-help studio-library-future">
+            Drag a published agent onto the canvas, or use its add button. Every instance pins an
+            immutable version.
+          </p>
+        </aside>
+        <section
+          className="studio-canvas"
+          aria-label="Swarm canvas"
+          onDragOver={(event) => {
+            if (!readOnly) {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'copy';
+            }
+          }}
+          onDrop={(event) => {
+            if (readOnly) return;
+            event.preventDefault();
+            const point = flow.screenToFlowPosition(
+              { x: event.clientX, y: event.clientY },
+              { snapToGrid: snap },
+            );
+            const raw = event.dataTransfer.getData('application/swarm-agent');
+            const control = event.dataTransfer.getData('application/swarm-control');
+            if (raw) {
+              try {
+                const payload: unknown = JSON.parse(raw);
+                if (
+                  payload &&
+                  typeof payload === 'object' &&
+                  'id' in payload &&
+                  typeof payload.id === 'string' &&
+                  'versionId' in payload &&
+                  typeof payload.versionId === 'string'
+                ) {
+                  const known = library.data?.items.find(
+                    (item) =>
+                      item.value.id === payload.id && item.value.versionId === payload.versionId,
+                  )?.value;
+                  if (known?.state === 'published') insertAgent(known, point);
+                  else void resolveAgent(payload.id, payload.versionId, point);
+                }
+              } catch {
+                setError('The dragged agent reference is invalid.');
+              }
+            } else if (control === 'end' || control === 'swarm_input' || control === 'swarm_output')
+              store.getState().edit((current) => addControl(current, control, point));
+          }}
+        >
+          <div className="studio-canvas-tools">
+            <Button
+              variant="secondary"
+              size="icon"
+              aria-label="Fit to view"
+              onClick={() => void flow.fitView({ padding: 0.2, duration: 150 })}
+            >
+              <Focus size={16} />
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={!selected.length}
+              aria-label="Copy selected nodes"
+              onClick={() => {
+                store.getState().copy();
+                setSelectionNotice('Selected nodes copied.');
+              }}
+            >
+              <Copy size={15} />
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={readOnly || working || !canPaste}
+              onClick={() => store.getState().paste()}
+            >
+              Paste
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={readOnly || working || !selected.length}
+              onClick={() => store.getState().duplicate()}
+            >
+              Duplicate
+            </Button>
+            <Button
+              variant="secondary"
+              size="icon"
+              disabled={readOnly || working || (!selected.length && !selectedEdge)}
+              aria-label="Delete selection"
+              onClick={() => store.getState().remove()}
+            >
+              <Trash2 size={15} />
+            </Button>
+            <label className="studio-snap">
+              <input
+                type="checkbox"
+                checked={snap}
+                onChange={(event) => setSnap(event.target.checked)}
+              />
+              Snap to grid
+            </label>
+            <Button
+              variant="secondary"
+              aria-label="Toggle node inspector"
+              aria-pressed={inspectorOpen}
+              onClick={() => setInspectorOpen(!inspectorOpen)}
+            >
+              Inspector
+            </Button>
+          </div>
+          <ReactFlow<CanvasFlowNode>
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onNodeDragStart={() => store.getState().beginGesture()}
+            onNodeDragStop={() => store.getState().endGesture()}
+            onSelectionChange={({ nodes: selection, edges: edgeSelection }) => {
+              const ids = selection.map((node) => node.id);
+              const edge = edgeSelection[0]?.id ?? null;
+              const current = store.getState();
+              if (ids.join('|') !== current.selected.join('|') || edge !== current.selectedEdge)
+                current.select(ids, edge);
+            }}
+            onNodeClick={() => setInspectorOpen(true)}
+            onEdgeClick={(_event, edge) => {
+              store.getState().select([], edge.id);
+              setInspectorOpen(true);
+            }}
+            onPaneClick={() => store.getState().select([])}
+            onMoveEnd={(_event, viewport) => {
+              if (!readOnly) store.getState().viewport(viewport);
+            }}
+            defaultViewport={value.canvas.viewport ?? { x: 45, y: 50, zoom: 0.85 }}
+            nodesDraggable={!readOnly && !working}
+            nodesConnectable={false}
+            edgesReconnectable={false}
+            deleteKeyCode={null}
+            multiSelectionKeyCode="Shift"
+            selectionOnDrag
+            snapToGrid={snap}
+            snapGrid={[20, 20]}
+            minZoom={0.1}
+            maxZoom={2}
+            fitView={!value.canvas.viewport}
+            proOptions={{ hideAttribution: false }}
+          >
+            <Background gap={20} size={1} />
+            <MiniMap pannable zoomable nodeColor="var(--accent)" />
+            <Controls showInteractive={false} />
+          </ReactFlow>
+          {nodes.length === 0 && (
+            <div className="studio-canvas-empty">
+              <span>
+                <Plus size={24} />
+              </span>
+              <h2>Make room for collaboration.</h2>
+              <p>
+                Add your first agent from the library.
+                <br />
+                Each node is an independent, versioned instance.
+              </p>
+            </div>
+          )}
+          <div className="studio-canvas-caption">
+            {nodes.length} nodes · {edges.length} connections{' '}
+            <span>Shift to multi-select · ⌘/Ctrl C / V · Undo / redo</span>
+          </div>
+          <span className="studio-sr" role="status">
+            {selectionNotice}
+          </span>
+        </section>
+        {inspectorOpen && (
+          <>
+            <div
+              className="studio-inspector-resizer"
+              role="separator"
+              tabIndex={0}
+              aria-label="Resize node inspector"
+              aria-orientation="vertical"
+              aria-valuemin={240}
+              aria-valuemax={520}
+              aria-valuenow={layout.inspectorWidth}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                  event.preventDefault();
+                  layout.setInspectorWidth(
+                    layout.inspectorWidth + (event.key === 'ArrowLeft' ? 20 : -20),
+                  );
+                }
+                if (event.key === 'Home') layout.setInspectorWidth(240);
+                if (event.key === 'End') layout.setInspectorWidth(520);
+              }}
+              onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+              onPointerMove={(event) => {
+                if (event.currentTarget.hasPointerCapture(event.pointerId))
+                  layout.setInspectorWidth(
+                    event.currentTarget.parentElement!.getBoundingClientRect().right -
+                      event.clientX,
+                  );
+              }}
+              onPointerUp={(event) => event.currentTarget.releasePointerCapture(event.pointerId)}
+            >
+              <GripVertical size={12} />
+            </div>
+            <aside
+              className="studio-inspector"
+              aria-label="Node inspector"
+              style={{ width: layout.inspectorWidth }}
+            >
+              <div className="studio-panel-title">
+                <h2>Inspector</h2>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close node inspector"
+                  onClick={() => setInspectorOpen(false)}
+                >
+                  <X size={14} />
+                </Button>
+              </div>
+              <InstanceInspector
+                store={store}
+                agents={agents}
+                readOnly={readOnly || working}
+                onAgentResolved={registerAgent}
+              />
+            </aside>
+          </>
+        )}
+      </div>
+      <section className="studio-validation" aria-label="Design validation">
+        <div className="studio-validation-heading">
+          <h2>
+            <CheckCircle2 size={14} />
+            Design validation
+          </h2>
+          <span>
+            {diagnostics.filter((item) => item.severity === 'error').length} errors ·{' '}
+            {diagnostics.filter((item) => item.severity === 'warning').length} warnings
+          </span>
+          <Button
+            variant="ghost"
+            disabled={working}
+            onClick={() => {
+              setWorking(true);
+              void studioApi
+                .validate(store.getState().value)
+                .then((result) => setServerDiagnostics(result.diagnostics))
+                .catch((cause: unknown) =>
+                  setError(cause instanceof Error ? cause.message : 'Validation failed.'),
+                )
+                .finally(() => setWorking(false));
+            }}
+          >
+            Validate saved contracts
+          </Button>
+        </div>
+        {[
+          ...diagnostics,
+          ...serverDiagnostics.filter(
+            (issue) =>
+              !diagnostics.some((local) => local.code === issue.code && local.path === issue.path),
+          ),
+        ].map((issue, index) => (
+          <button
+            key={index}
+            className={`studio-validation-item ${issue.severity}`}
+            onClick={() => {
+              if (issue.nodeId) {
+                store.getState().select([issue.nodeId]);
+                setInspectorOpen(true);
+                void flow.fitView({ nodes: [{ id: issue.nodeId }], maxZoom: 1, duration: 150 });
+              } else if (issue.connectionId) store.getState().select([], issue.connectionId);
+            }}
+          >
+            <span>{issue.severity}</span>
+            {issue.message}
+            <code>{issue.path}</code>
+          </button>
+        ))}
+        {diagnostics.length === 0 && serverDiagnostics.length === 0 && (
+          <p>
+            No design issues detected. Execution, typed connection creation and runtime validation
+            arrive in later milestones.
+          </p>
+        )}
+      </section>
+      <ConfirmDialog
+        open={reload}
+        onOpenChange={setReload}
+        title="Reload the saved graph?"
+        description="This discards local unsaved changes. Export the local graph first if you need to preserve your work."
+        confirmLabel="Discard local edits and reload"
+        destructive
+        onConfirm={async () => {
+          const result = await client.fetchQuery({
+            queryKey: ['swarm-editor', value.id, undefined],
+            queryFn: () =>
+              apiRequest(
+                `/api/swarms/${encodeURIComponent(value.id)}/editor`,
+                SwarmEditorResponseSchema,
+              ),
+          });
+          store.getState().replace(result.resource.value, result.resource.revision);
+          setAgents(result.agents);
+          setServerDiagnostics(result.diagnostics);
+          setError('');
+          setStatus('saved');
+          queue.current?.retry();
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(pendingNavigation)}
+        onOpenChange={(open) => {
+          if (!open) setPendingNavigation(undefined);
+        }}
+        title="Leave unsaved graph changes?"
+        description="Autosave has not completed. Stay here to save or export your graph before leaving."
+        confirmLabel="Discard changes and leave"
+        destructive
+        onConfirm={() => {
+          if (pendingNavigation) navigate(pendingNavigation);
+        }}
+      />
+    </div>
+  );
+}

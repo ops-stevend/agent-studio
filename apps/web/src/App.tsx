@@ -16,6 +16,12 @@ const AgentLibrary = lazy(() =>
 const AgentBuilder = lazy(() =>
   import('./features/agents/AgentBuilder.js').then((module) => ({ default: module.AgentBuilder })),
 );
+const SwarmLibrary = lazy(() =>
+  import('./features/swarms/SwarmLibrary.js').then((module) => ({ default: module.SwarmLibrary })),
+);
+const Studio = lazy(() =>
+  import('./features/studio/Studio.js').then((module) => ({ default: module.Studio })),
+);
 
 export function App() {
   const settings = useSettingsQuery();
@@ -38,7 +44,11 @@ export function App() {
           <Route path="/agents/new" element={<AgentBuilder />} />
           <Route path="/agents/:id" element={<AgentBuilder />} />
           <Route path="/agents/:id/versions/:versionId" element={<AgentBuilder />} />
-          {['/swarms', '/studio', '/tools', '/mission-control', '/knowledge'].map((path) => (
+          <Route path="/swarms" element={<SwarmLibrary />} />
+          <Route path="/studio" element={<Studio />} />
+          <Route path="/studio/:id" element={<Studio />} />
+          <Route path="/studio/:id/versions/:versionId" element={<Studio />} />
+          {['/tools', '/mission-control', '/knowledge'].map((path) => (
             <Route key={path} path={path} element={<ModulePage path={path} />} />
           ))}
           <Route path="*" element={<ModulePage path="not-found" />} />

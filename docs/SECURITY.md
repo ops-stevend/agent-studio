@@ -36,6 +36,27 @@ references produce configuration warnings so users can inspect and repair them.
 Future invocations must independently resolve registered capabilities and enforce
 permissions, resource scopes, budgets, and approvals outside model instructions.
 
+SWARM-006 adds bounded swarm API parsing, revision checks, immutable publication,
+and exact-version editor projections. The server resolves stored agent pins instead
+of trusting client-supplied published definitions. Drafts may retain unresolved
+references and other design diagnostics so users can repair them; publication
+requires the current design to have no errors and runs inside a transaction.
+Input defaults must match referenced input schemas, instance overrides cannot
+increase finite agent limits, and required cost accounting cannot be weakened.
+
+Swarm JSON exchange preserves data edges separately from directional conversation
+permissions. Imported connections can be inspected and removed in this milestone;
+their presence does not authorize communication or tools. Basic controls describe
+interfaces/outcomes only. No execution action, scheduler, provider call, or control
+executor is supplied by the canvas. Full graph/policy enforcement remains
+SWARM-007/008 and execution enforcement begins in SWARM-009.
+
+Autosave conflicts pause further writes and retain local edits. Reloading is an
+explicit choice that discards the unsaved graph; users can export local JSON first.
+Clipboard operations are internal editor state and do not grant operating-system
+clipboard, filesystem, or network permissions. Persisted graph text is rendered as
+React text/escaped JSON; it is not evaluated as code.
+
 - Bind locally by default; constrain development CORS and protect local API origins.
   Single-user operation still requires protection from untrusted browser origins.
 - Deny tools and conversational communication by default. Data edges authorize only

@@ -23,7 +23,8 @@
     "lucide-react": "1.83.0",
     "@swarm-studio/shared": "workspace:*",
     "zod": "4.6.7",
-    "@swarm-studio/domain": "workspace:*"
+    "@swarm-studio/domain": "workspace:*",
+    "@xyflow/react": "13.0.3"
   },
   "devDependencies": {
     "@types/react": "19.3.3",

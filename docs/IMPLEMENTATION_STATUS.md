@@ -5,7 +5,8 @@ SWARM-001 is implemented, independently accepted, and merged in PR#2 with passin
 SWARM-002 is implemented, independently accepted, and merged in PR#3 with passing CI.
 SWARM-003 persistence is accepted and merged in PR#4 with passing CI.
 SWARM-004 shell is accepted and merged in PR#5 with passing CI.
-SWARM-005 Agent Builder and Library implementation and verification are complete; independently accepted with minor findings; PR#6 delivery is finalizing. The user has authorized continuous sequential implementation.
+SWARM-005 is independently accepted with minor findings and merged in PR#6 with passing CI.
+SWARM-006 visual canvas is in progress. Continuous implementation remains authorized.
 
 Implemented: **5/20**. Independently accepted: **5/20**. Completion: **25%**.
 
@@ -16,7 +17,7 @@ Implemented: **5/20**. Independently accepted: **5/20**. Completion: **25%**.
 | SWARM-003     | Persistence and versioning            | Complete    | Accepted |
 | SWARM-004     | Application shell                     | Complete    | Accepted |
 | SWARM-005     | Custom Agent Builder                  | Complete    | Accepted |
-| SWARM-006     | Visual swarm canvas                   | Pending     | Pending  |
+| SWARM-006     | Visual swarm canvas                   | In progress | Pending  |
 | SWARM-007     | Typed connections and control nodes   | Pending     | Pending  |
 | SWARM-008     | Communication policies and validation | Pending     | Pending  |
 | SWARM-009     | Durable execution engine              | Pending     | Pending  |
@@ -46,28 +47,23 @@ Implemented: **5/20**. Independently accepted: **5/20**. Completion: **25%**.
 
 ## Current handoff
 
-- Active milestone: SWARM-005; branch `feat/swarm-005-agents`.
-- SWARM-001–004 merged in PRs#2–#5 with passing CI and merged branches deleted.
-- Plan: `docs/plans/SWARM-005-plan.md`; full specification remains authoritative.
-- Delegation: agents_metadata owns domain role/retry + pure runtime/tool descriptors
-  and shared agent-api contracts; agents_backend owns agent API/repository filters;
-  agents_frontend owns features/agents and focused tests; lead owns package wiring,
-  root route/shell integration, browser verification, reviews/docs/GitHub.
-- Public resource `{value,revision,archivedAt}`; all mutations use owner CAS.
-- Runtime/tool metadata must clearly state execution unavailable; no SDK invocations.
-- SWARM-005 verification:141 unit/integration tests20files pass,11 Chromium cases
-  pass36.8s; workspace strict types and ESLint/Prettier pass; production build
-  passes with existing ~500KB initial chunk warning. Agent feature routes are lazy.
-- Independent review: `docs/reviews/SWARM-005-review.md`; completion evidence:
-  `docs/reviews/SWARM-005-completion.md`. Accepted with minor findings; CI delivery gate pending.
-- PR#6: https://github.com/ops-stevend/agent-studio/pull/6 ; checkpoint b0ec588.
-  Checkpoint CI caught generic duplicate-port diagnostics; corrected shared/server
-  sanitization passes browser and regression tests locally; correction push pending.
-- Runtime/tool catalogs are metadata only; no provider invocation or secret store.
-- Ordinary links guard dirty edits; browser history/command palette require saving.
-- Lead exclusively runs browsers/shared-output commands; coordinate builds/tests.
-- Next: push correction, require passing CI, merge/cleanup, then
-  implement SWARM-006 visual canvas sequentially.
+- Active milestone SWARM-006; branch `feat/swarm-006-canvas`.
+- SWARM-001–005 merged in PRs#2–#6; PR#6 merge9081f0573921f39414bf63b65a61b748546d65d1.
+  Both corrected-checkpoint CI runs passed; merged feature branches deleted.
+- Baseline141unit/integrationtests20files,11Chromiumtests, strict types/lint/build pass.
+- SWARM005 independent acceptance with minor findings; browserBack/palette dirty
+  navigation gap remains documented. No AI runtime or secret-store success claimed.
+- SWARM006 ownership: metadataagent shared swarm API/design diagnostics; backendagent
+  swarm CRUD/editor projections/CAS; frontendagent entire features/studio +state;
+  lead swarm library/routes/shell/package integration/E2E/docs/GitHub.
+- ReactFlow13.0.3 stable metadata verified; official docs checked. Domain graph is
+  authoritative; ReactFlow nodes project pinned versions/layout only.
+- Autosave serializes writes, tracks generation/revision, preserves newer edits,
+  and stops on conflict. Unknown draft references remain inspectable diagnostics.
+- Basic boundary/end controls editable; complexcontrols and typedconnectionediting
+  arrive007, fullgraphpolicyvalidation008. Execution remains unavailable.
+- Lead exclusively runs browser/build output; coordinate shared builds.
+- Next integrate API/canvas/library, verify50nodes and complete006 review/delivery.
 
 ## Local tooling and authorization
 

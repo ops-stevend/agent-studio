@@ -12,6 +12,7 @@ and the current specification before starting work.
 - [Security and trust model](SECURITY.md)
 - [Testing and evidence policy](TESTING.md)
 - [Agent Builder guide](AGENT_BUILDER.md)
+- [Swarm Studio guide](SWARM_STUDIO.md)
 - [Database backup and recovery](BACKUP_RECOVERY.md)
 - [Development, GitHub, and delegation workflow](DEVELOPMENT_WORKFLOW.md)
 - [Architecture decision records](adr/README.md)

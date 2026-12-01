@@ -54,6 +54,24 @@ Exact final command results and acceptance evidence belong in the milestone
 implementation status and independent review report; test presence alone is not
 an acceptance claim.
 
+SWARM-006 verification is in progress. Shared design tests cover exact version
+resolution, unique editor projections, unresolved draft references, valid/reduced
+instance overrides, structural endpoints, exposed bindings, layout membership,
+safe diagnostics, and JSON bounds. Server tests use isolated SQLite databases to
+cover the published palette when owners have newer drafts, persisted graphs and
+viewports, explicit pins/upgrades, stale revisions, immutable publication/history,
+library mutations, import/export, and publication rollback for design errors.
+
+Editor unit tests cover independent instances, internal-connection copy/paste with
+ID remapping, node removal cleanup, gesture-level undo/redo, explicit upgrade
+guards, and autosave acknowledgments/conflicts while newer edits remain local.
+Browser scenarios target adding/editing/selecting nodes, undo/copy/paste, reload
+persistence, viewport restoration, and a 50-node canvas. A deterministic 50-node
+graph is an editor scalability fixture, not simulated agent execution. Exact
+passing results, measured browser behavior, independent review, and acceptance
+remain tracked in the milestone status/review documents. No provider integration,
+conversation routing, tool invocation, or execution performance is claimed.
+
 Use Vitest for domain, repository, engine, runtime contract, and policy coverage;
 isolated temporary SQLite databases for persistence; and Playwright for browser
 workflows. Cover meaningful acceptance behavior, authorization boundaries,

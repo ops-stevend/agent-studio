@@ -68,7 +68,10 @@ test('inspector keyboard resizing and reset confirmation preserve accessible foc
   page,
 }) => {
   await page.goto('/studio');
-  const separator = page.getByRole('separator', { name: 'Resize inspector' });
+  await expect(page.getByText('Local API connected', { exact: true })).toBeVisible();
+  await page.getByLabel('Swarm name', { exact: true }).fill(`Inspector test ${Date.now()}`);
+  await page.getByRole('button', { name: 'Create swarm', exact: true }).click();
+  const separator = page.getByRole('separator', { name: 'Resize node inspector' });
   await separator.focus();
   await page.keyboard.press('End');
   await expect(separator).toHaveAttribute('aria-valuenow', '520');
