@@ -160,6 +160,7 @@ function customMessage(message: string): string {
     'Only document-local schema references are allowed',
     'Schema cannot be compiled; check references and supported keywords',
     'A JSON Schema must be a Boolean or a JSON object',
+    'Prototype-named schema map entries are unsupported; use a pattern or additional-properties contract',
   ];
   return known.includes(message)
     ? message

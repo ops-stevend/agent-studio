@@ -39,26 +39,53 @@ export function addAgent(
 }
 export function addControl(
   value: SwarmDefinition,
-  kind: 'end' | 'swarm_input' | 'swarm_output',
+  kind: ControlNode['kind'],
   position: { x: number; y: number },
 ): SwarmDefinition {
+  const input = {
+    id: crypto.randomUUID(),
+    name: 'input',
+    description: '',
+    direction: 'input' as const,
+    schema: {},
+    required: true,
+    cardinality: 'one' as const,
+    sensitivity: 'internal' as const,
+  };
+  const output = {
+    ...input,
+    id: crypto.randomUUID(),
+    name: 'output',
+    direction: 'output' as const,
+  };
+  const base = {
+    id: crypto.randomUUID(),
+    name: kind.replaceAll('_', ' '),
+    inputPorts: kind === 'swarm_input' ? [] : [input],
+    outputPorts: kind === 'end' || kind === 'swarm_output' ? [] : [output],
+  };
   const node: ControlNode =
-    kind === 'end'
+    kind === 'router'
       ? {
-          id: crypto.randomUUID(),
+          ...base,
           kind,
-          name: 'End',
-          inputPorts: [],
-          outputPorts: [],
-          outcome: 'completed',
+          routes: [{ outputPortId: output.id, condition: { op: 'exists', path: '' } }],
         }
-      : {
-          id: crypto.randomUUID(),
-          kind,
-          name: kind === 'swarm_input' ? 'Swarm input' : 'Swarm output',
-          inputPorts: [],
-          outputPorts: [],
-        };
+      : kind === 'join'
+        ? { ...base, kind, correlation: 'same_correlation', timeoutMs: 60000, onTimeout: 'fail' }
+        : kind === 'transform'
+          ? { ...base, kind, mapping: { kind: 'identity' } }
+          : kind === 'human_approval'
+            ? {
+                ...base,
+                kind,
+                prompt: 'Review this operation before continuing.',
+                timeoutMs: 300000,
+                onTimeout: 'reject',
+              }
+            : kind === 'end'
+              ? { ...base, kind, outcome: 'completed' }
+              : { ...base, kind };
   return {
     ...value,
     controlNodes: [...value.controlNodes, node],

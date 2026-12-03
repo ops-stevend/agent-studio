@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DraftSwarmDefinitionSchema, SwarmDefinitionSchema } from '@swarm-studio/domain';
+import {
+  DraftSwarmDefinitionSchema,
+  SwarmDefinitionSchema,
+  DataConnectionSchema,
+} from '@swarm-studio/domain';
 import { makeAgent, makeSwarm } from '../../domain/tests/fixtures.js';
 import {
   SwarmEditorResponseSchema,
@@ -16,6 +20,155 @@ function design() {
 }
 
 describe('swarm editor contracts and design validation', () => {
+  it('requires a visible dynamic-validation choice for unknown identity compatibility', () => {
+    const swarm = design();
+    swarm.dataConnections.push(
+      DataConnectionSchema.parse({
+        id: 'typed-edge',
+        source: { nodeId: 'worker', portId: 'result' },
+        target: { nodeId: 'worker', portId: 'objective' },
+      }),
+    );
+    const agent = makeAgent();
+    agent.outputPorts[0]!.schema = { type: 'string', pattern: '^a' };
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({
+        code: 'connection.validation_required',
+        severity: 'error',
+        connectionId: 'typed-edge',
+      }),
+    );
+    swarm.dataConnections[0]!.validationMode = 'dynamic';
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'connection.dynamic_validation', severity: 'warning' }),
+    );
+    swarm.dataConnections[0]!.validationMode = 'static';
+    swarm.dataConnections[0]!.mapping = { kind: 'select', path: '' };
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'connection.dynamic_validation', severity: 'warning' }),
+    );
+  });
+
+  it('rejects known incompatibility even when dynamic validation is selected', () => {
+    const swarm = design();
+    swarm.dataConnections.push(
+      DataConnectionSchema.parse({
+        id: 'typed-edge',
+        validationMode: 'dynamic',
+        source: { nodeId: 'worker', portId: 'result' },
+        target: { nodeId: 'worker', portId: 'objective' },
+      }),
+    );
+    const agent = makeAgent();
+    agent.outputPorts[0]!.schema = { type: 'number' };
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'connection.incompatible', severity: 'error' }),
+    );
+    swarm.dataConnections[0]!.enabled = false;
+    expect(validateSwarmDesign(swarm, [agent])).toEqual([]);
+  });
+
+  it('allows bounded feedback and checks explicitly declared completion destinations', () => {
+    const swarm = design();
+    swarm.dataConnections.push(
+      DataConnectionSchema.parse({
+        id: 'feedback',
+        source: { nodeId: 'worker', portId: 'result' },
+        target: { nodeId: 'worker', portId: 'objective' },
+      }),
+    );
+    const agent = makeAgent();
+    expect(validateSwarmDesign(swarm, [agent])).toEqual([
+      expect.objectContaining({ code: 'cycle.bounded', severity: 'warning' }),
+    ]);
+    swarm.executionPolicy.completion = 'end_node';
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'completion.end_missing' }),
+    );
+    swarm.controlNodes.push({
+      id: 'end',
+      name: 'Finish',
+      kind: 'end',
+      outcome: 'completed',
+      inputPorts: [{ ...agent.inputPorts[0]!, id: 'end-input' }],
+      outputPorts: [],
+    });
+    swarm.canvas.nodes.end = { x: 200, y: 20 };
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'cycle.end_unreachable', nodeId: 'worker' }),
+    );
+    swarm.dataConnections.push(
+      DataConnectionSchema.parse({
+        id: 'exit',
+        source: { nodeId: 'worker', portId: 'result' },
+        target: { nodeId: 'end', portId: 'end-input' },
+      }),
+    );
+    expect(validateSwarmDesign(swarm, [agent])).toEqual([]);
+    swarm.executionPolicy.completion = 'outputs_ready';
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'completion.outputs_missing' }),
+    );
+    swarm.outputs.push({
+      port: agent.outputPorts[0]!,
+      source: { nodeId: 'worker', portId: 'result' },
+    });
+    expect(validateSwarmDesign(swarm, [agent])).toEqual([]);
+  });
+
+  it('rejects invalid execution bounds instead of requiring extra explicit-limit flags', () => {
+    const swarm = design();
+    swarm.dataConnections.push(
+      DataConnectionSchema.parse({
+        id: 'feedback',
+        source: { nodeId: 'worker', portId: 'result' },
+        target: { nodeId: 'worker', portId: 'objective' },
+      }),
+    );
+    expect(
+      validateSwarmDesign({ ...swarm, executionPolicy: { maxNodeActivations: 0 } }, [makeAgent()]),
+    ).toContainEqual(
+      expect.objectContaining({ severity: 'error', path: '/executionPolicy/maxNodeActivations' }),
+    );
+    expect(
+      validateSwarmDesign({ ...swarm, executionPolicy: { limits: { maxDurationMs: null } } }, [
+        makeAgent(),
+      ]),
+    ).toContainEqual(
+      expect.objectContaining({ severity: 'error', path: '/executionPolicy/limits/maxDurationMs' }),
+    );
+    const omitted = { ...swarm };
+    Reflect.deleteProperty(omitted, 'executionPolicy');
+    expect(validateSwarmDesign(omitted, [makeAgent()])).toEqual([
+      expect.objectContaining({ code: 'cycle.bounded', severity: 'warning' }),
+    ]);
+  });
+
+  it('requires an enabled End path when non-End nodes are present', () => {
+    const swarm = design();
+    const agent = makeAgent();
+    swarm.executionPolicy.completion = 'end_node';
+    swarm.controlNodes.push({
+      id: 'end',
+      name: 'Finish',
+      kind: 'end',
+      outcome: 'completed',
+      inputPorts: [{ ...agent.inputPorts[0]!, id: 'end-input' }],
+      outputPorts: [],
+    });
+    swarm.canvas.nodes.end = { x: 200, y: 0 };
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'completion.end_unreachable' }),
+    );
+    swarm.dataConnections.push(
+      DataConnectionSchema.parse({
+        id: 'finish',
+        source: { nodeId: 'worker', portId: 'result' },
+        target: { nodeId: 'end', portId: 'end-input' },
+      }),
+    );
+    expect(validateSwarmDesign(swarm, [agent])).toEqual([]);
+  });
   it('resolves exact published pins for independently configured instances', () => {
     const swarm = design();
     swarm.agentNodes.push({
@@ -110,6 +263,7 @@ describe('swarm editor contracts and design validation', () => {
       delivery: 'on_output',
       activation: 'when_ready',
       mapping: { kind: 'identity' },
+      validationMode: 'static',
       correlation: 'preserve',
       queue: 'fifo',
       required: true,
@@ -131,7 +285,9 @@ describe('swarm editor contracts and design validation', () => {
     );
     swarm.dataConnections[0]!.source.portId = 'result';
     swarm.dataConnections[0]!.target = { nodeId: 'worker', portId: 'objective' };
-    expect(validateSwarmDesign(swarm, [makeAgent()])).toEqual([]);
+    expect(validateSwarmDesign(swarm, [makeAgent()])).toEqual([
+      expect.objectContaining({ code: 'cycle.bounded', severity: 'warning' }),
+    ]);
   });
 
   it('checks exposed port addresses and communication endpoints', () => {

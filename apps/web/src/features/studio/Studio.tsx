@@ -1,9 +1,11 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
 import {
   ReactFlow,
+  ConnectionMode,
   ReactFlowProvider,
   Background,
   Controls,
@@ -11,6 +13,8 @@ import {
   useReactFlow,
   type Edge,
   type NodeChangeset,
+  type Connection,
+  type IsValidConnection,
 } from '@xyflow/react';
 import {
   ArrowLeft,
@@ -31,7 +35,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import type { PublishedAgentDefinition } from '@swarm-studio/domain';
+import { analyzeDataCycles, type PublishedAgentDefinition } from '@swarm-studio/domain';
 import {
   validateSwarmDesign,
   SwarmEditorResponseSchema,
@@ -56,8 +60,17 @@ import { createStudioStore } from './store.js';
 import { AutosaveQueue, type SaveStatus } from './autosave.js';
 import { CanvasNode, type CanvasFlowNode } from './components/CanvasNode.js';
 import { InstanceInspector } from './components/InstanceInspector.js';
+import { MappedConnectionDialog } from './components/ConnectionEditor.js';
+import { SwarmPolicyEditor } from './components/SwarmPolicyEditor.js';
+import {
+  assessConnection,
+  makeDataConnection,
+  connectionLabel,
+  type ConnectionEndpoints,
+} from './connections.js';
 import '@xyflow/react/dist/style.css';
 import './studio.css';
+import './connections.css';
 const nodeTypes = { agent: CanvasNode, control: CanvasNode };
 export function Studio() {
   const { id, versionId } = useParams<{ id: string; versionId: string }>();
@@ -160,6 +173,9 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
   const [reload, setReload] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState<string>();
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [mappedOpen, setMappedOpen] = useState(false);
+  const [pendingConnection, setPendingConnection] = useState<ConnectionEndpoints>();
+  const [policyOpen, setPolicyOpen] = useState(false);
   const [selectionNotice, setSelectionNotice] = useState('');
   const layout = useEditorStore();
   const [snap, setSnap] = useState(true);
@@ -348,6 +364,7 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
             kind: 'agent',
             inputs: agent?.inputPorts ?? [],
             outputs: agent?.outputPorts ?? [],
+            connectable: !readOnly && !working,
             valid:
               Boolean(agent) &&
               !diagnostics.some((issue) => issue.severity === 'error' && issue.nodeId === node.id),
@@ -367,14 +384,41 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
           kind: node.kind,
           inputs: node.inputPorts,
           outputs: node.outputPorts,
+          connectable: !readOnly && !working,
           valid: !diagnostics.some(
             (issue) => issue.severity === 'error' && issue.nodeId === node.id,
           ),
         },
       })),
     ],
-    [value, agents, selected, diagnostics],
+    [value, agents, selected, diagnostics, readOnly, working],
   );
+  const feedbackIds = useMemo(() => new Set(analyzeDataCycles(value).feedbackEdgeIds), [value]);
+  const isValidConnection: IsValidConnection<Edge> = (candidate) => {
+    if (readOnly || store.getState().locked) return false;
+    const assessment = assessConnection(store.getState().value, agents, {
+      source: candidate.source,
+      target: candidate.target,
+      sourceHandle: candidate.sourceHandle ?? null,
+      targetHandle: candidate.targetHandle ?? null,
+    });
+    return assessment.status === 'compatible' || assessment.status === 'unknown';
+  };
+  function connect(candidate: Connection) {
+    if (readOnly || store.getState().locked) return;
+    const assessment = assessConnection(store.getState().value, agents, candidate);
+    if (assessment.status === 'compatible') {
+      const edge = makeDataConnection(candidate);
+      store
+        .getState()
+        .edit((current) => ({ ...current, dataConnections: [...current.dataConnections, edge] }));
+      store.getState().select([], edge.id);
+      setInspectorOpen(true);
+    } else if (assessment.status === 'unknown') {
+      setPendingConnection(candidate);
+      setMappedOpen(true);
+    } else setError(assessment.message);
+  }
   const edges = useMemo<Edge[]>(
     () => [
       ...value.dataConnections.map((edge) => ({
@@ -383,9 +427,21 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
         target: edge.target.nodeId,
         sourceHandle: edge.source.portId,
         targetHandle: edge.target.portId,
-        label: edge.condition ? 'Conditional data' : 'Data',
+        label: connectionLabel(edge, feedbackIds.has(edge.id)),
+        className: feedbackIds.has(edge.id)
+          ? 'studio-feedback-edge'
+          : edge.condition
+            ? 'studio-conditional-edge'
+            : '',
         selected: selectedEdge === edge.id,
-        style: { stroke: edge.enabled ? 'var(--accent)' : 'var(--faint)' },
+        style: {
+          stroke: !edge.enabled
+            ? 'var(--faint)'
+            : feedbackIds.has(edge.id)
+              ? 'var(--feedback)'
+              : 'var(--accent)',
+          strokeDasharray: !edge.enabled ? '3 5' : feedbackIds.has(edge.id) ? '8 4' : undefined,
+        },
         data: { kind: 'data' },
       })),
       ...value.communicationChannels.map((edge) => ({
@@ -400,7 +456,7 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
         data: { kind: 'conversation' },
       })),
     ],
-    [value.dataConnections, value.communicationChannels, selectedEdge],
+    [value.dataConnections, value.communicationChannels, selectedEdge, feedbackIds],
   );
   function onNodesChange(changes: NodeChangeset<CanvasFlowNode>) {
     const state = store.getState();
@@ -680,6 +736,10 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
               { kind: 'swarm_input', name: 'Swarm input', Icon: LogIn },
               { kind: 'swarm_output', name: 'Swarm output', Icon: LogOut },
               { kind: 'end', name: 'End', Icon: Flag },
+              { kind: 'router', name: 'Router', Icon: Flag },
+              { kind: 'join', name: 'Join', Icon: LogIn },
+              { kind: 'transform', name: 'Transform', Icon: Focus },
+              { kind: 'human_approval', name: 'Human approval', Icon: CheckCircle2 },
             ] as const
           ).map(({ kind, name, Icon }) => (
             <button
@@ -699,9 +759,7 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
               <Plus size={13} />
             </button>
           ))}
-          <p className="agent-help studio-library-future">
-            Router, join, transform and human approval configuration arrive in SWARM-007.
-          </p>
+
           <p className="agent-help studio-library-future">
             Drag a published agent onto the canvas, or use its add button. Every instance pins an
             immutable version.
@@ -746,11 +804,29 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
               } catch {
                 setError('The dragged agent reference is invalid.');
               }
-            } else if (control === 'end' || control === 'swarm_input' || control === 'swarm_output')
+            } else if (
+              control === 'end' ||
+              control === 'swarm_input' ||
+              control === 'swarm_output' ||
+              control === 'router' ||
+              control === 'join' ||
+              control === 'transform' ||
+              control === 'human_approval'
+            )
               store.getState().edit((current) => addControl(current, control, point));
           }}
         >
           <div className="studio-canvas-tools">
+            <Button
+              variant="secondary"
+              disabled={readOnly || working}
+              onClick={() => {
+                setPendingConnection(undefined);
+                setMappedOpen(true);
+              }}
+            >
+              Mapped connection
+            </Button>
             <Button
               variant="secondary"
               size="icon"
@@ -835,7 +911,34 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
             }}
             defaultViewport={value.canvas.viewport ?? { x: 45, y: 50, zoom: 0.85 }}
             nodesDraggable={!readOnly && !working}
-            nodesConnectable={false}
+            nodesConnectable={!readOnly && !working}
+            isValidConnection={isValidConnection}
+            onConnect={connect}
+            connectionMode={ConnectionMode.Strict}
+            onConnectEnd={(_event, connectionState) => {
+              if (
+                connectionState.isValid !== false ||
+                !connectionState.fromNode ||
+                !connectionState.toNode ||
+                !connectionState.fromHandle ||
+                !connectionState.toHandle
+              )
+                return;
+              const startsAtOutput = connectionState.fromHandle.type === 'source';
+              const assessment = assessConnection(store.getState().value, agents, {
+                source: startsAtOutput ? connectionState.fromNode.id : connectionState.toNode.id,
+                target: startsAtOutput ? connectionState.toNode.id : connectionState.fromNode.id,
+                sourceHandle:
+                  (startsAtOutput ? connectionState.fromHandle.id : connectionState.toHandle.id) ??
+                  null,
+                targetHandle:
+                  (startsAtOutput ? connectionState.toHandle.id : connectionState.fromHandle.id) ??
+                  null,
+              });
+              setError(
+                `${assessment.message}${assessment.status === 'incompatible' ? ' Use Mapped connection to configure a transformation.' : ''}`,
+              );
+            }}
             edgesReconnectable={false}
             deleteKeyCode={null}
             multiSelectionKeyCode="Shift"
@@ -983,11 +1086,38 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
         ))}
         {diagnostics.length === 0 && serverDiagnostics.length === 0 && (
           <p>
-            No design issues detected. Execution, typed connection creation and runtime validation
-            arrive in later milestones.
+            No design issues detected. Execution arrives in a later milestone. Every actual delivery
+            must validate its payload against the configured schemas.
           </p>
         )}
       </section>
+      {mappedOpen && (
+        <MappedConnectionDialog
+          key={pendingConnection ? JSON.stringify(pendingConnection) : 'manual'}
+          store={store}
+          agents={agents}
+          open={mappedOpen}
+          onOpenChange={setMappedOpen}
+          initialEndpoints={pendingConnection}
+        />
+      )}
+      <Dialog.Root open={policyOpen} onOpenChange={setPolicyOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="ui-dialog-overlay" />
+          <Dialog.Content className="ui-dialog studio-policy-dialog">
+            <Dialog.Title>Swarm execution policy</Dialog.Title>
+            <Dialog.Description>
+              Finite budgets and completion policies keep feedback graphs bounded.
+            </Dialog.Description>
+            <SwarmPolicyEditor store={store} readOnly={readOnly || working} />
+            <div className="ui-dialog-actions">
+              <Dialog.Close asChild>
+                <Button variant="secondary">Close policy</Button>
+              </Dialog.Close>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <ConfirmDialog
         open={reload}
         onOpenChange={setReload}

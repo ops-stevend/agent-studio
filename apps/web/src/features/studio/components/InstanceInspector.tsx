@@ -4,15 +4,14 @@ import { useStore } from 'zustand';
 import { ArrowUpRight, RotateCcw } from 'lucide-react';
 import {
   JsonObjectSchema,
-  PortDefinitionSchema,
   type AgentInstance,
-  type ControlNode,
   type PublishedAgentDefinition,
 } from '@swarm-studio/domain';
 import { validateSwarmDesign } from '@swarm-studio/shared/swarm-api';
 import { Button, ConfirmDialog } from '../../../components/ui/index.js';
-import { TextField, SelectField, NumberField, CheckField } from '../../agents/fields.js';
-import { newPort } from '../../agents/form.js';
+import { TextField, SelectField, NumberField } from '../../agents/fields.js';
+import { ControlEditor } from './ControlEditor.js';
+import { ConnectionEditor } from './ConnectionEditor.js';
 import { useUpgradeVersions } from '../api.js';
 import { updateInstance, upgradeProblems } from '../graph.js';
 import type { StudioStore } from '../store.js';
@@ -35,18 +34,28 @@ export function InstanceInspector({
   const control = value.controlNodes.find((node) => node.id === selected[0]);
   const edge = value.dataConnections.find((item) => item.id === edgeId);
   const channel = value.communicationChannels.find((item) => item.id === edgeId);
-  if (edge || channel)
+  if (edge)
+    return (
+      <ConnectionEditor
+        key={edge.id}
+        store={store}
+        edge={edge}
+        agents={agents}
+        readOnly={readOnly}
+      />
+    );
+  if (channel)
     return (
       <div className="studio-inspector-content">
-        <span className="eyebrow">Selected connection</span>
-        <h3>{edge ? 'Data connection' : 'Conversation permission'}</h3>
+        <p className="eyebrow">Conversation permission</p>
+        <h3>Directional agent communication</h3>
         <p className="agent-help">
-          Imported connections are preserved. Connection configuration arrives in SWARM-007/008.
+          These permissions are separate from data flow. Configuration arrives in SWARM-008.
         </p>
-        <pre className="studio-inspector-json">{JSON.stringify(edge ?? channel, null, 2)}</pre>
+        <pre className="studio-inspector-json">{JSON.stringify(channel, null, 2)}</pre>
         {!readOnly && (
           <Button variant="danger" onClick={() => store.getState().remove()}>
-            Remove connection
+            Remove conversation permission
           </Button>
         )}
       </div>
@@ -303,143 +312,6 @@ function AgentInstanceEditor({
         confirmLabel="Upgrade instance"
         onConfirm={upgrade}
       />
-    </div>
-  );
-}
-function ControlEditor({
-  store,
-  control,
-  readOnly,
-}: {
-  store: StudioStore;
-  control: ControlNode;
-  readOnly: boolean;
-}) {
-  const [rawSchema, setRawSchema] = useState<Record<string, string>>({});
-  const [error, setError] = useState('');
-  const update = (next: ControlNode) =>
-    store.getState().edit((value) => ({
-      ...value,
-      controlNodes: value.controlNodes.map((node) => (node.id === control.id ? next : node)),
-    }));
-  const basic = ['end', 'swarm_input', 'swarm_output'].includes(control.kind);
-  return (
-    <div className="studio-inspector-content">
-      <p className="eyebrow">Deterministic control</p>
-      <h3>{control.kind.replaceAll('_', ' ')}</h3>
-      <fieldset disabled={readOnly} className="studio-inspector-fields">
-        <TextField
-          label="Control name"
-          value={control.name}
-          onChange={(name) => update({ ...control, name })}
-        />
-        {control.kind === 'end' && (
-          <SelectField
-            label="End outcome"
-            value={control.outcome}
-            options={['completed', 'failed', 'cancelled']}
-            onChange={(outcome) =>
-              update({ ...control, outcome: outcome as 'completed' | 'failed' | 'cancelled' })
-            }
-          />
-        )}
-        <p className="agent-help">
-          Configure interface metadata here. Connections, exposed bindings and control execution
-          arrive in later milestones.
-        </p>
-        {basic ? (
-          (['inputPorts', 'outputPorts'] as const).map((key) => (
-            <section key={key} className="studio-control-ports">
-              <h4>{key === 'inputPorts' ? 'Input ports' : 'Output ports'}</h4>
-              {control[key].map((port, index) => (
-                <div key={port.id} className="studio-control-port">
-                  <code className="studio-id">{port.id}</code>
-                  <TextField
-                    label={`${key === 'inputPorts' ? 'Input' : 'Output'} port name`}
-                    value={port.name}
-                    onChange={(name) =>
-                      update({
-                        ...control,
-                        [key]: control[key].map((item, i) =>
-                          i === index ? { ...item, name } : item,
-                        ),
-                      })
-                    }
-                  />
-                  <TextField
-                    label={`${port.name} schema (JSON)`}
-                    multiline
-                    value={rawSchema[port.id] ?? JSON.stringify(port.schema, null, 2)}
-                    onChange={(raw) => {
-                      setRawSchema((current) => ({ ...current, [port.id]: raw }));
-                      try {
-                        const next = PortDefinitionSchema.parse({
-                          ...port,
-                          schema: JSON.parse(raw),
-                        });
-                        update({
-                          ...control,
-                          [key]: control[key].map((item, i) => (i === index ? next : item)),
-                        });
-                        setError('');
-                      } catch {
-                        setError('Invalid port JSON Schema. Invalid text is not applied.');
-                      }
-                    }}
-                  />
-                  <CheckField
-                    label={`${port.name} required`}
-                    checked={port.required}
-                    onChange={(required) =>
-                      update({
-                        ...control,
-                        [key]: control[key].map((item, i) =>
-                          i === index ? { ...item, required } : item,
-                        ),
-                      })
-                    }
-                  />
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      update({
-                        ...control,
-                        [key]: control[key].filter((item) => item.id !== port.id),
-                      })
-                    }
-                  >
-                    Remove {port.name}
-                  </Button>
-                </div>
-              ))}
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  update({
-                    ...control,
-                    [key]: [
-                      ...control[key],
-                      newPort(key === 'inputPorts' ? 'input' : 'output', control[key]),
-                    ],
-                  })
-                }
-              >
-                Add {key === 'inputPorts' ? 'control input' : 'control output'}
-              </Button>
-            </section>
-          ))
-        ) : (
-          <pre className="studio-inspector-json">{JSON.stringify(control, null, 2)}</pre>
-        )}
-      </fieldset>
-      {!basic && (
-        <p className="agent-help">Advanced control configuration is available in SWARM-007.</p>
-      )}
-      {error && (
-        <p role="alert" className="ui-field-error">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

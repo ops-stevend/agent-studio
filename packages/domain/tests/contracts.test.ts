@@ -3,6 +3,40 @@ import { describe, expect, it } from 'vitest';
 import { checkJsonBounds, validateJsonSchema, validatePayload } from '../src/schema-contracts.js';
 
 describe('user-defined JSON Schema contracts', () => {
+  it('validates original own prototype-named payload fields without normalizing them away', () => {
+    const payload: unknown = JSON.parse('{"__proto__":"retained","constructor":"own"}');
+    expect(
+      validatePayload({ type: 'object', additionalProperties: false }, payload),
+    ).toContainEqual(expect.objectContaining({ code: 'payload.invalid' }));
+    expect(JSON.stringify(payload)).toBe('{"__proto__":"retained","constructor":"own"}');
+    const schema: unknown = JSON.parse(
+      '{"type":"object","properties":{"constructor":{"type":"string"}},"required":["__proto__","constructor"],"additionalProperties":{"type":"string"}}',
+    );
+    expect(validatePayload(schema, payload)).toEqual([]);
+    expect(
+      validatePayload(schema, JSON.parse('{"__proto__":1,"constructor":"own"}')),
+    ).toContainEqual(expect.objectContaining({ code: 'payload.invalid', path: '/__proto__' }));
+  });
+
+  it('requires own fields instead of inherited Object prototype members', () => {
+    for (const key of ['constructor', '__proto__', 'toString']) {
+      expect(validatePayload({ type: 'object', required: [key] }, {})).toContainEqual(
+        expect.objectContaining({ code: 'payload.invalid' }),
+      );
+      const payload = Object.create(null) as Record<string, unknown>;
+      payload[key] = 'own';
+      expect(validatePayload({ type: 'object', required: [key] }, payload)).toEqual([]);
+    }
+  });
+
+  it('explicitly rejects prototype-named schema declarations the compiler cannot preserve', () => {
+    const schema: unknown = JSON.parse(
+      '{"type":"object","properties":{"__proto__":{"$ref":"https://example.test/remote"}}}',
+    );
+    expect(validateJsonSchema(schema)).toContainEqual(
+      expect.objectContaining({ code: 'schema.unsupported_property' }),
+    );
+  });
   it('validates structured custom data without coercing or injecting defaults', () => {
     const schema = {
       type: 'object',

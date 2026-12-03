@@ -1,6 +1,9 @@
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import { fullFormats } from 'ajv-formats/dist/formats.js';
 
+import { checkJsonBounds } from './json-bounds.js';
+export { checkJsonBounds } from './json-bounds.js';
+
 import { JsonSchemaSchema, JsonValueSchema, type JsonSchema } from './common.js';
 
 export interface ValidationDiagnostic {
@@ -28,6 +31,7 @@ function compile(schema: JsonSchema): ValidateFunction {
     coerceTypes: false,
     useDefaults: false,
     removeAdditional: false,
+    ownProperties: true,
     addUsedSchema: false,
     logger: false,
   });
@@ -38,70 +42,6 @@ function compile(schema: JsonSchema): ValidateFunction {
   if (validators.size >= 64) validators.delete(validators.keys().next().value!);
   validators.set(key, validate);
   return validate;
-}
-
-/** Bound plain JSON before passing it to recursive schema parsers or compilers. */
-export function checkJsonBounds(value: unknown, maxBytes = 1_048_576): ValidationDiagnostic[] {
-  const seen = new WeakSet<object>();
-  let nodes = 0;
-  let approximateBytes = 0;
-  const visit = (item: unknown, depth: number): boolean => {
-    if (++nodes > 20_000 || depth > 64) return false;
-    if (
-      item === null ||
-      typeof item === 'boolean' ||
-      (typeof item === 'number' && Number.isFinite(item))
-    )
-      return true;
-    if (typeof item === 'string') {
-      approximateBytes += item.length;
-      return approximateBytes <= maxBytes;
-    }
-    if (typeof item !== 'object' || seen.has(item)) return false;
-    if (Array.isArray(item) && item.length > 20_000) return false;
-    if (Array.isArray(item) && Object.getPrototypeOf(item) !== Array.prototype) return false;
-    if (
-      !Array.isArray(item) &&
-      Object.getPrototypeOf(item) !== Object.prototype &&
-      Object.getPrototypeOf(item) !== null
-    )
-      return false;
-    seen.add(item);
-    const keys = Reflect.ownKeys(item);
-    if (Array.isArray(item) && keys.length !== item.length + 1) return false;
-    const valid = keys.every((key) => {
-      if (typeof key !== 'string') return false;
-      if (Array.isArray(item) && key === 'length') return true;
-      if (Array.isArray(item) && (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= item.length))
-        return false;
-      approximateBytes += key.length;
-      const descriptor = Object.getOwnPropertyDescriptor(item, key);
-      return (
-        descriptor !== undefined &&
-        descriptor.enumerable === true &&
-        'value' in descriptor &&
-        approximateBytes <= maxBytes &&
-        visit(descriptor.value, depth + 1)
-      );
-    });
-    seen.delete(item);
-    return valid;
-  };
-  if (!visit(value, 0))
-    return [
-      diagnostic(
-        'json.bounds',
-        '',
-        'Expected finite plain JSON within depth 64, 20,000 values, and configured size limits',
-      ),
-    ];
-  let bytes = 0;
-  for (const character of JSON.stringify(value)) {
-    const code = character.codePointAt(0)!;
-    bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
-    if (bytes > maxBytes) return [diagnostic('json.size', '', `JSON exceeds ${maxBytes} bytes`)];
-  }
-  return [];
 }
 
 export function validateJsonSchema(schema: unknown): ValidationDiagnostic[] {
@@ -137,6 +77,16 @@ export function validateJsonSchema(schema: unknown): ValidationDiagnostic[] {
       const map = value[key];
       if (map && typeof map === 'object' && !Array.isArray(map)) {
         for (const [name, child] of Object.entries(map)) {
+          if (name === '__proto__') {
+            issues.push(
+              diagnostic(
+                'schema.unsupported_property',
+                `${path}/${key}`,
+                'Prototype-named schema map entries are unsupported; use a pattern or additional-properties contract',
+              ),
+            );
+            continue;
+          }
           if (
             typeof child === 'boolean' ||
             (child && typeof child === 'object' && !Array.isArray(child))
@@ -177,10 +127,12 @@ export function validateJsonSchema(schema: unknown): ValidationDiagnostic[] {
         });
     }
   };
-  inspect(parsed.data, '');
+  // Record parsers may normalize special property names. Inspect and compile the
+  // bounded original schema so no user-defined contract property disappears.
+  inspect(schema as JsonSchema, '');
   if (issues.length) return issues;
   try {
-    compile(parsed.data);
+    compile(schema as JsonSchema);
     return [];
   } catch {
     return [
@@ -202,7 +154,8 @@ export function validatePayload(schema: unknown, payload: unknown): ValidationDi
   if (!parsed.success) return [diagnostic('payload.json', '', 'Payload must be plain JSON')];
   try {
     const validate = compile(schema as JsonSchema);
-    if (validate(parsed.data)) return [];
+    // Validate the value that will actually be routed, including own __proto__ keys.
+    if (validate(payload)) return [];
     return (validate.errors ?? []).map((error) =>
       diagnostic(
         'payload.invalid',
