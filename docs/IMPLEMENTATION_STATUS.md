@@ -7,9 +7,9 @@ SWARM-003 persistence is accepted and merged in PR#4 with passing CI.
 SWARM-004 shell is accepted and merged in PR#5 with passing CI.
 SWARM-005 is independently accepted with minor findings and merged in PR#6 with passing CI.
 SWARM-006 is independently accepted with minor findings and merged in PR#7 with passing CI.
-SWARM-007 typed connections and control nodes are in progress. Continuous implementation remains authorized.
+SWARM-007 is implemented and independently accepted; PR#8 corrected-checkpoint CI/delivery pending. Continuous implementation remains authorized.
 
-Implemented: **6/20**. Independently accepted: **6/20**. Completion: **30%**.
+Implemented: **7/20**. Independently accepted: **7/20**. Completion: **35%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
@@ -19,7 +19,7 @@ Implemented: **6/20**. Independently accepted: **6/20**. Completion: **30%**.
 | SWARM-004     | Application shell                     | Complete    | Accepted |
 | SWARM-005     | Custom Agent Builder                  | Complete    | Accepted |
 | SWARM-006     | Visual swarm canvas                   | Complete    | Accepted |
-| SWARM-007     | Typed connections and control nodes   | In progress | Pending  |
+| SWARM-007     | Typed connections and control nodes   | Complete    | Accepted |
 | SWARM-008     | Communication policies and validation | Pending     | Pending  |
 | SWARM-009     | Durable execution engine              | Pending     | Pending  |
 | SWARM-010     | Agent messaging and collaboration     | Pending     | Pending  |
@@ -63,7 +63,22 @@ Implemented: **6/20**. Independently accepted: **6/20**. Completion: **30%**.
 - Newroot UI files isolatedfromfrontendownership; frontendimports rootControlEditor
   andConditionEditor/MappingEditor/SwarmPolicyEditor onceavailable.
 - Lead exclusively runs browsers/sharedbuilds; do notbuildduringbrowserwatcher.
-- Next integrate007, adversarial/operator tests andrealbrowsergraphs, review/deliver.
+- Final007verification222unit/30files14.27s;15browser54.6s; exact-source
+  stricttypes/lint/productionbuildpass. Vitest4workers boundsCPU withassertions
+  andCLI5sectimeoutunchanged; finalisolatedsuitepasses.
+- PR#8 https://github.com/ops-stevend/agent-studio/pull/8 ; checkpointb79f48b pushed.
+  InitialCIcaughtzeroheightSVGselector inbrowser test; correctedtoactualvisible
+  labelbackground. NewnativeDataEdge labelcoordinates solvevisualoverlap/hiding.
+- Independentreview ACCEPTED: docs/reviews/SWARM-007-review.md, completionreport
+  docs/reviews/SWARM-007-completion.md; correctedGitHubCI/pushstillrequired.
+- Screenshotdocs/reviews/assets/swarm-007-typed-feedback.png visuallyverified,
+  browserasserts2visible/inviewport/nonoverlappinglabels. ActualSQLite restart
+  testchecksfulltypededgeconfiguration.
+- RawpayloadownProperties+losslessJSONfix implemented/regressiontested. Ajvunsupported
+  named__proto__schema-mapentriesexplicitlyrejected; payloadownkeysretained.
+- All7control/policy/declarationeditors andpureoperatorsdone; no scheduler/provider
+  executionclaim. Fullcommunicationauthorization/graphvalidator arrive008.
+- Next commit/pushfinalevidence, requireCI, merge/cleanup then008.
 
 ## Local tooling and authorization
 

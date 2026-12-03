@@ -1,7 +1,8 @@
 # Visual Swarm Studio
 
-SWARM-006 is in progress. The current implementation edits persisted swarm
-definitions on a React Flow canvas. Verification and independent acceptance are
+SWARM-007 typed connections and control configuration are in progress. The current
+implementation edits persisted swarm definitions on a React Flow canvas.
+Verification and independent acceptance are
 tracked in [implementation status](IMPLEMENTATION_STATUS.md). This guide describes
 the implemented editing workflow; it does not claim agent execution is available.
 
@@ -69,12 +70,79 @@ upgrade that removes referenced ports or invalidates that instance's overrides.
 Other instances keep their existing pins. Upgrading is a graph edit and can be
 undone.
 
-The basic control palette provides **Swarm input**, **Swarm output**, and **End**.
-Their inspector supports names and interface-port metadata; End also declares an
-outcome. These controls do not execute. Advanced router/join/transform/approval
-configuration and connection creation belong to SWARM-007. Imported data and
-conversation connections remain visible, inspectable, removable, and preserved
-through persistence/export. New connections cannot yet be drawn from handles.
+## Connect typed data ports
+
+Drag from a named output handle to a named input handle. Stable node/port IDs
+identify the endpoints. Invalid directions, duplicate endpoints, and known
+incompatible types are rejected. Use **Mapped connection** to choose endpoints
+and configure a transformation before creating the edge.
+
+Compatibility is deliberately conservative. Primitive types, integer-to-number
+widening, finite constants/enums, and simple array/object contracts can often be
+checked. Complex schema constraints or uncertain pointer paths can return unknown;
+the editor does not claim arbitrary JSON Schema subsumption. Unknown identity
+connections require an explicit dynamic-validation choice. An explicit nonidentity
+mapping can retain an unknown result with a warning. Known incompatibility is
+still rejected in dynamic mode. Every actual payload must be validated against
+the target schema before delivery when execution is implemented.
+
+Select an edge to configure delivery timing, target activation, correlation
+preservation/new correlation, FIFO/latest queueing, required-input semantics,
+static/dynamic validation, optional conditions, and mappings. These policies are
+persisted configuration; they do not start a queue or deliver a message yet.
+Conditional and feedback edges have distinct labels/styles. Existing conversation
+permissions remain separate, inspectable, removable records; a data connection
+does not grant conversational access.
+
+Conditions use `exists`, `equals`, `boolean`, `gt`, `gte`, `lt`, or `lte` with a JSON
+Pointer path. For example, `{"op":"gte","path":"/score","value":80}` checks a
+numeric score. Paths select own data fields; no JavaScript or shell expression is
+evaluated. Mappings are identity, a selected JSON Pointer, or a named object of
+selected fields/literals. For example:
+
+```json
+{
+  "kind": "object",
+  "fields": {
+    "summary": { "kind": "select", "path": "/report/summary" },
+    "source": { "kind": "literal", "value": "research" }
+  }
+}
+```
+
+## Configure deterministic controls and public bindings
+
+All seven control kinds have inspectors for interface ports and their specific
+configuration. Port IDs remain stable when renamed.
+
+| Control        | Configuration                                                               |
+| -------------- | --------------------------------------------------------------------------- |
+| Swarm input    | Named input/output interface ports; public input bindings in Swarm policy   |
+| Swarm output   | Named interface ports; public output bindings in Swarm policy               |
+| Router         | Ordered declarative routes and optional fallback; first matching route wins |
+| Join           | Required correlated inputs, timeout, and fail/partial timeout outcome       |
+| Transform      | Deterministic identity, pointer, or object mapping                          |
+| Human approval | Prompt, timeout, and reject/fail timeout outcome                            |
+| End            | Completed, failed, or cancelled outcome                                     |
+
+Pure data-flow helpers test mapping, conditions, routing, and joins separately from
+execution. Join groups are scoped by run, node, and correlation; unrelated groups
+are not combined. Human approval configuration does not create a live approval
+request or decision. The durable engine and approval service remain later work.
+
+Open **Swarm policy** for completion condition and finite activation/duration caps.
+Advanced JSON editors also expose the full execution policy and public input/output
+bindings. Input bindings contain a typed `port` and target node/port addresses;
+output bindings contain a typed `port` and a source address. These typed bindings
+are distinct from conversation permissions. Invalid JSON buffers remain visible
+with errors and are not applied to the graph.
+
+Feedback cycles are supported. Default policies already provide finite activation
+and duration bounds. Reaching a bound means exhaustion, not successful completion.
+For `end_node` completion, the graph needs an End destination/path; for
+`outputs_ready`, it needs exposed outputs. Feedback components need enabled paths
+to the selected completion destination. `all_terminal` feedback can remain bounded
+with a warning because structural analysis cannot prove future successful behavior.
 
 ## Saving, conflicts, and validation
 
@@ -90,17 +158,32 @@ graph before choosing **Reload saved graph**. Reload explicitly discards unsaved
 edits; there is no automatic merge or silent overwrite of another tab's changes.
 The local export contains current editor values, including changes not yet saved.
 
-The bottom **Design validation** panel shows reference, endpoint, input-default,
-limit, and layout diagnostics. Select an applicable diagnostic to inspect its node
+The bottom **Design validation** panel shows reference, endpoint, compatibility,
+input-default, limit, completion, feedback, and layout diagnostics. Select an applicable diagnostic to inspect its node
 or connection. **Validate saved contracts** asks the server to validate the current
 submitted design against its stored published agents. Drafts can retain unresolved
 references and other semantic errors for repair. Publication requires no current
 design errors; missing saved positions are warnings.
 
-These checks do not establish execution readiness. Full typed-connection analysis
-arrives in SWARM-007, graph/communication policy validation in SWARM-008, and the
-execution engine in SWARM-009. No runtime, tool, conversation, or control executor
+These checks do not establish execution readiness. Full graph/communication policy
+validation arrives in SWARM-008 and the execution engine in SWARM-009. No runtime, tool, conversation, or control executor
 is invoked by save, validation, or publication.
+
+## JSON contract limits
+
+JSON editors and APIs bound depth, size, and value counts. Lossless domain parsing
+preserves own payload keys, schema example/default data, and mapping fields,
+including prototype-named keys. Actual payload validation checks the original
+bounded value; inherited JavaScript prototype members cannot satisfy required
+properties.
+
+Named `__proto__` entries in schema-bearing maps such as `properties` are
+explicitly unsupported because the compiler cannot reliably preserve their
+meaning. This does not prohibit ordinary payload keys named `__proto__`: a
+`patternProperties` or `additionalProperties` contract can validate those values.
+Invalid declarations return diagnostics rather than silently changing the schema.
+Regular expressions still execute synchronously; schema bounds do not isolate CPU
+use by hostile patterns.
 
 ## Library, versions, and JSON exchange
 

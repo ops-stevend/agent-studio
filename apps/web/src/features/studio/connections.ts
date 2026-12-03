@@ -127,3 +127,29 @@ export function connectionLabel(edge: DataConnection, feedback: boolean): string
     .filter(Boolean)
     .join(' · ');
 }
+
+/** Separate labels sharing a node pair, using stable IDs rather than graph array order. */
+export function connectionLabelOffsets(
+  edges: readonly Pick<DataConnection, 'id' | 'source' | 'target'>[],
+): Map<string, number> {
+  const groups = new Map<string, (typeof edges)[number][]>();
+  for (const edge of edges) {
+    const pair = [edge.source.nodeId, edge.target.nodeId].sort();
+    const key = JSON.stringify(pair);
+    const group = groups.get(key) ?? [];
+    group.push(edge);
+    groups.set(key, group);
+  }
+  const offsets = new Map<string, number>();
+  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  for (const group of groups.values()) {
+    group.sort(
+      (a, b) =>
+        compare(a.source.nodeId, b.source.nodeId) ||
+        compare(a.target.nodeId, b.target.nodeId) ||
+        compare(a.id, b.id),
+    );
+    group.forEach((edge, index) => offsets.set(edge.id, (index - (group.length - 1) / 2) * 24));
+  }
+  return offsets;
+}

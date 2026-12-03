@@ -9,6 +9,7 @@ import {
   assessConnection,
   canCreateConnection,
   connectionLabel,
+  connectionLabelOffsets,
   makeDataConnection,
 } from '../src/features/studio/connections.js';
 function graph(sourceSchema: unknown, targetSchema: unknown): SwarmDefinition {
@@ -99,6 +100,25 @@ describe('typed canvas connections', () => {
     const mapped = assessConnection(value, [], endpoints, { kind: 'select', path: '/answer' });
     expect(mapped.status).toBe('compatible');
     expect(canCreateConnection(mapped, { kind: 'select', path: '/answer' }, 'static')).toBe(true);
+  });
+  it('separates opposed edge labels deterministically while preserving unrelated label positions', () => {
+    const forward = { ...makeDataConnection(endpoints), id: 'forward' };
+    const reverse = {
+      ...makeDataConnection({
+        source: 'target',
+        target: 'source',
+        sourceHandle: 'reverse-out',
+        targetHandle: 'reverse-in',
+      }),
+      id: 'reverse',
+    };
+    const unrelated = { ...makeDataConnection({ ...endpoints, target: 'other' }), id: 'other' };
+    const offsets = connectionLabelOffsets([forward, reverse, unrelated]);
+    expect(offsets.get(forward.id)).toBe(-12);
+    expect(offsets.get(reverse.id)).toBe(12);
+    expect(offsets.get(unrelated.id)).toBe(0);
+    expect(connectionLabelOffsets([reverse, unrelated, forward])).toEqual(offsets);
+    expect(forward.source.nodeId).toBe('source');
   });
   it('keeps feedback, mapping, conditional and dynamic-validation labels distinct', () => {
     const edge = DataConnectionSchema.parse({

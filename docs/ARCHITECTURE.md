@@ -32,7 +32,7 @@ credential references produce warnings so imported definitions remain inspectabl
 and their grants can be revoked. Later execution services must resolve references
 and enforce authorization before invocation.
 
-SWARM-006 is implementing a React Flow designer and Swarm Library against actual
+SWARM-006 implements a React Flow designer and Swarm Library against actual
 Fastify/SQLite resources. The canonical editable state is a domain swarm definition
 in a dedicated Zustand store. React Flow nodes and edges are projections, not a
 second persisted graph. Selection, gesture history, and the local graph clipboard
@@ -53,6 +53,32 @@ Drafts may preserve semantic design errors; publication checks the current desig
 transactionally. These checks cover reference/endpoint integrity and approved
 overrides, not full future graph compatibility or authorization. See
 [ADR0006](adr/0006-visual-canvas.md) and the [Studio guide](SWARM_STUDIO.md).
+
+SWARM-007 adds typed connection authoring and inspectors for all seven declarative
+control kinds. The existing canonical graph, immutable agent pins, and autosave
+ownership remain unchanged. Domain compatibility helpers return compatible,
+incompatible, or unknown for a documented schema subset and inferred mappings;
+they do not implement arbitrary JSON Schema subsumption. Shared design validation
+resolves authoritative pinned ports before checking connections. Unknown identity
+connections require an explicit dynamic-validation choice; an explicit nonidentity
+mapping can retain unknown compatibility with a warning. Known incompatibility
+remains an error in either mode. Actual payload validation is always required
+before delivery.
+
+Pure engine helpers evaluate safe conditions/mappings, ordered router selection,
+and correlation-scoped join candidates. They are deterministic functions rather
+than a scheduler, durable routing service, or approval executor. Enabled data-edge
+cycles remain representable; finite activation/time bounds and selected completion
+paths are validated without claiming that bounds prove successful completion.
+The inspector also exposes advanced execution-policy and public-binding JSON.
+Communication-policy enforcement and actual execution remain later milestones.
+
+JSON bounds are shared between domain parsing and schema/payload validation through
+`json-bounds.ts`. Lossless cloning preserves own JSON property names, including
+`__proto__`, without invoking setters; typed dictionaries validate keys before
+creating own properties. Ajv validates the original bounded payload with
+`ownProperties: true`. Unsupported named `__proto__` schema-map declarations are
+explicitly rejected instead of silently changing a contract.
 
 The local-first, single-user application uses strict TypeScript, pnpm workspaces,
 React/Vite, XYFlow, Tailwind/shadcn, Zustand, TanStack Query, Fastify, SQLite/Drizzle,
@@ -89,5 +115,6 @@ run snapshots. `packages/database` implements Drizzle/SQLite schema, checksummed
 migrations, definition/runtime/configuration repositories, transactional durable
 job/message/event storage, and safe backups. The actual Fastify host opens the
 database before listening and closes it during shutdown. The engine remains a
-scaffold; runtime/tool packages currently supply configuration metadata only.
+boundary without scheduling; its SWARM-007 helpers are pure deterministic data-flow
+operations. Runtime/tool packages currently supply configuration metadata only.
 See [ADR 0001](adr/0001-foundation-toolchain.md).

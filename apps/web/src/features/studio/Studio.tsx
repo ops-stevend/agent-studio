@@ -58,6 +58,7 @@ import {
 } from './graph.js';
 import { createStudioStore } from './store.js';
 import { AutosaveQueue, type SaveStatus } from './autosave.js';
+import { DataEdge } from './components/DataEdge.js';
 import { CanvasNode, type CanvasFlowNode } from './components/CanvasNode.js';
 import { InstanceInspector } from './components/InstanceInspector.js';
 import { MappedConnectionDialog } from './components/ConnectionEditor.js';
@@ -66,12 +67,14 @@ import {
   assessConnection,
   makeDataConnection,
   connectionLabel,
+  connectionLabelOffsets,
   type ConnectionEndpoints,
 } from './connections.js';
 import '@xyflow/react/dist/style.css';
 import './studio.css';
 import './connections.css';
 const nodeTypes = { agent: CanvasNode, control: CanvasNode };
+const edgeTypes = { data: DataEdge };
 export function Studio() {
   const { id, versionId } = useParams<{ id: string; versionId: string }>();
   const query = useSwarmEditor(id, versionId);
@@ -419,6 +422,10 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
       setMappedOpen(true);
     } else setError(assessment.message);
   }
+  const labelOffsets = useMemo(
+    () => connectionLabelOffsets(value.dataConnections),
+    [value.dataConnections],
+  );
   const edges = useMemo<Edge[]>(
     () => [
       ...value.dataConnections.map((edge) => ({
@@ -428,11 +435,13 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
         sourceHandle: edge.source.portId,
         targetHandle: edge.target.portId,
         label: connectionLabel(edge, feedbackIds.has(edge.id)),
-        className: feedbackIds.has(edge.id)
-          ? 'studio-feedback-edge'
-          : edge.condition
-            ? 'studio-conditional-edge'
-            : '',
+        className: [
+          feedbackIds.has(edge.id) ? 'studio-feedback-edge' : '',
+          edge.condition ? 'studio-conditional-edge' : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+        type: 'data',
         selected: selectedEdge === edge.id,
         style: {
           stroke: !edge.enabled
@@ -442,7 +451,7 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
               : 'var(--accent)',
           strokeDasharray: !edge.enabled ? '3 5' : feedbackIds.has(edge.id) ? '8 4' : undefined,
         },
-        data: { kind: 'data' },
+        data: { kind: 'data', labelOffset: labelOffsets.get(edge.id) ?? 0 },
       })),
       ...value.communicationChannels.map((edge) => ({
         id: edge.id,
@@ -456,7 +465,7 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
         data: { kind: 'conversation' },
       })),
     ],
-    [value.dataConnections, value.communicationChannels, selectedEdge, feedbackIds],
+    [value.dataConnections, value.communicationChannels, selectedEdge, feedbackIds, labelOffsets],
   );
   function onNodesChange(changes: NodeChangeset<CanvasFlowNode>) {
     const state = store.getState();
@@ -890,6 +899,7 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             onNodesChange={onNodesChange}
             onNodeDragStart={() => store.getState().beginGesture()}
             onNodeDragStop={() => store.getState().endGesture()}
