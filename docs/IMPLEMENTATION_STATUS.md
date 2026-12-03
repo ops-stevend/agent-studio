@@ -6,9 +6,10 @@ SWARM-002 is implemented, independently accepted, and merged in PR#3 with passin
 SWARM-003 persistence is accepted and merged in PR#4 with passing CI.
 SWARM-004 shell is accepted and merged in PR#5 with passing CI.
 SWARM-005 is independently accepted with minor findings and merged in PR#6 with passing CI.
-SWARM-006 visual canvas is implemented and independently accepted with minor findings; PR#7 delivery pending. Continuous implementation remains authorized.
+SWARM-006 is independently accepted with minor findings and merged in PR#7 with passing CI.
+SWARM-007 is implemented and independently accepted; PR#8 corrected-checkpoint CI/delivery pending. Continuous implementation remains authorized.
 
-Implemented: **6/20**. Independently accepted: **6/20**. Completion: **30%**.
+Implemented: **7/20**. Independently accepted: **7/20**. Completion: **35%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
@@ -18,7 +19,7 @@ Implemented: **6/20**. Independently accepted: **6/20**. Completion: **30%**.
 | SWARM-004     | Application shell                     | Complete    | Accepted |
 | SWARM-005     | Custom Agent Builder                  | Complete    | Accepted |
 | SWARM-006     | Visual swarm canvas                   | Complete    | Accepted |
-| SWARM-007     | Typed connections and control nodes   | Pending     | Pending  |
+| SWARM-007     | Typed connections and control nodes   | Complete    | Accepted |
 | SWARM-008     | Communication policies and validation | Pending     | Pending  |
 | SWARM-009     | Durable execution engine              | Pending     | Pending  |
 | SWARM-010     | Agent messaging and collaboration     | Pending     | Pending  |
@@ -47,25 +48,37 @@ Implemented: **6/20**. Independently accepted: **6/20**. Completion: **30%**.
 
 ## Current handoff
 
-- Active milestone SWARM-006; branch `feat/swarm-006-canvas`.
-- SWARM-001–005 merged in PRs#2–#6; PR#6 merge9081f0573921f39414bf63b65a61b748546d65d1.
-  Both corrected-checkpoint CI runs passed; merged feature branches deleted.
-- SWARM006 final verification:171unit/integrationtests23filespassed20.61s,
-  14Chromiumtests48.3s, strict types/lint/productionbuildpass. No providerexecution.
-- Independent review: `docs/reviews/SWARM-006-review.md`; completion evidence:
-  `docs/reviews/SWARM-006-completion.md`. Accepted with minor navigation finding.
-- PR#7 https://github.com/ops-stevend/agent-studio/pull/7 ; initialcheckpointee37ac0.
-  CIcaughtformatting in DBhelper, corrected locally; correctedpushpending.
-- Six review defects fixed: revisionrebasing, localexportformat, draftownerpalette,
-  publicationeditlock, reservedcommunicationhandles, exactdraggedversionresolution.
-- Basic controls/preservededges are realmetadata; advancedcontrols/connectionediting
-  arrive007, fullpolicyvalidation008, execution009. Currentpalette resolves latest
-  publication evenwithnewerdraft; existinginstancepinsneverautoupgrade.
-- Autosave serializeswrites/generationCAS, preservesneweredits andpausesonconflict.
-- Browserback/palette unsavednavigation gap documented; savebeforeleaving.
-- Lead exclusively runs browsers/sharedoutput commands; neverbuildwhilebrowserruns
-  (watcherrestarts invalidatedoneverificationrun, isolated14/14passedafterward).
-- Next pushverifiedcorrection, requireCI, merge/cleanup, then SWARM007.
+- Active SWARM-007; branch `feat/swarm-007-dataflow`.
+- SWARM-001–006 mergedPRs#2–#7. PR#7 merge284d84eb810a02c6131aebd992fbe5235212efe6,
+  bothCIruns passed; mergedbranchdeleted. Baseline171unit/14browser/types/lint/buildpass.
+- Savedplan `docs/plans/SWARM-007-plan.md` plus originalspec007.
+- Metadata owns domaincompatibility/cycles/validationMode +sharedvalidation;
+  backend owns enginepureoperators/join; frontend ownsconnectioncanvas/inspector;
+  lead ownsdeclarative/control/port/policyeditors,packages,E2E,docs/review/GitHub.
+- DataConnection.validationMode static|dynamic defaultstatic. Unknownidentity
+  requiresdynamicchoice; explicitmappingunknownwarning, knownincompatiblerejected.
+- Routerfirstmatchfallback; joinboundrun/node/correlation state with injectedtime.
+- Existingfinitepolicydefaults already boundcycles; noDAGrestriction or false
+  runtime-successproof. Fullscheduler009 andpermissions008 remainlater.
+- Newroot UI files isolatedfromfrontendownership; frontendimports rootControlEditor
+  andConditionEditor/MappingEditor/SwarmPolicyEditor onceavailable.
+- Lead exclusively runs browsers/sharedbuilds; do notbuildduringbrowserwatcher.
+- Final007verification222unit/30files14.27s;15browser54.6s; exact-source
+  stricttypes/lint/productionbuildpass. Vitest4workers boundsCPU withassertions
+  andCLI5sectimeoutunchanged; finalisolatedsuitepasses.
+- PR#8 https://github.com/ops-stevend/agent-studio/pull/8 ; checkpointb79f48b pushed.
+  InitialCIcaughtzeroheightSVGselector inbrowser test; correctedtoactualvisible
+  labelbackground. NewnativeDataEdge labelcoordinates solvevisualoverlap/hiding.
+- Independentreview ACCEPTED: docs/reviews/SWARM-007-review.md, completionreport
+  docs/reviews/SWARM-007-completion.md; correctedGitHubCI/pushstillrequired.
+- Screenshotdocs/reviews/assets/swarm-007-typed-feedback.png visuallyverified,
+  browserasserts2visible/inviewport/nonoverlappinglabels. ActualSQLite restart
+  testchecksfulltypededgeconfiguration.
+- RawpayloadownProperties+losslessJSONfix implemented/regressiontested. Ajvunsupported
+  named__proto__schema-mapentriesexplicitlyrejected; payloadownkeysretained.
+- All7control/policy/declarationeditors andpureoperatorsdone; no scheduler/provider
+  executionclaim. Fullcommunicationauthorization/graphvalidator arrive008.
+- Next commit/pushfinalevidence, requireCI, merge/cleanup then008.
 
 ## Local tooling and authorization
 

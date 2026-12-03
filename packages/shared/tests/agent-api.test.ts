@@ -11,6 +11,7 @@ import {
   validateAgentConfiguration,
   validateRuntimeConfiguration,
   agentSchemaDiagnostics,
+  CreateAgentRequestSchema,
 } from '../../shared/src/agent-api.js';
 
 const catalog = () =>
@@ -23,6 +24,30 @@ const catalog = () =>
   });
 
 describe('configuration metadata registries', () => {
+  it('preserves nested legitimate JSON keys while parsing an agent API request', () => {
+    const { publishedAt, ...base } = makeAgent();
+    expect(publishedAt).toBeDefined();
+    const custom = JSON.parse('{"__proto__":{"constructor":"retained"}}') as Record<string, never>;
+    const body = {
+      value: {
+        ...base,
+        state: 'draft',
+        versionId: null,
+        runtime: { ...base.runtime, config: { custom } },
+        inputPorts: [
+          {
+            ...base.inputPorts[0]!,
+            schema: { type: 'object', examples: [custom] },
+            default: custom,
+          },
+        ],
+      },
+    };
+    const parsed = CreateAgentRequestSchema.parse(body);
+    expect(JSON.stringify(parsed.value.runtime.config.custom)).toBe(JSON.stringify(custom));
+    expect(JSON.stringify(parsed.value.inputPorts[0]!.default)).toBe(JSON.stringify(custom));
+    expect(JSON.stringify(parsed.value.inputPorts[0]!.schema)).toContain('__proto__');
+  });
   it('reports known validation rules without submitted values', () => {
     const source = makeAgent();
     const duplicate = validateAgentConfiguration({

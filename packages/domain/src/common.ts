@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { checkJsonBounds } from './json-bounds.js';
 
 /** IDs are opaque; persistence and resolved graph validators enforce relationships. */
 export const IdSchema = z
@@ -11,17 +12,62 @@ export const UtcTimestampSchema = z.iso.datetime();
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type JsonObject = { [key: string]: JsonValue };
-export const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
-  z.union([
-    z.null(),
-    z.boolean(),
-    z.number(),
-    z.string(),
-    z.array(JsonValueSchema),
-    z.record(z.string(), JsonValueSchema),
-  ]),
-);
-export const JsonObjectSchema = z.record(z.string(), JsonValueSchema);
+/** Preserve every JSON key, including own __proto__, without invoking setters. */
+function cloneJson(value: JsonValue): JsonValue {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(cloneJson);
+  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, cloneJson(child)]));
+}
+export const JsonValueSchema: z.ZodType<JsonValue> = z
+  .unknown()
+  .superRefine((value, ctx) => {
+    for (const diagnostic of checkJsonBounds(value, 4_194_304))
+      ctx.addIssue({ code: 'custom', message: diagnostic.message });
+  })
+  .transform((value) => cloneJson(value as JsonValue));
+export const JsonObjectSchema: z.ZodType<JsonObject> = JsonValueSchema.refine(
+  (value) => value !== null && typeof value === 'object' && !Array.isArray(value),
+  'Expected a plain JSON object',
+).transform((value) => value as JsonObject);
+
+/** Parse typed JSON dictionaries without Zod record's special-key normalization. */
+export function losslessJsonRecordSchema<V extends z.ZodType>(
+  keySchema: z.ZodType<string>,
+  valueSchema: V,
+) {
+  return z.unknown().transform((value, ctx): Record<string, z.output<V>> => {
+    const bounds = checkJsonBounds(value, 4_194_304);
+    for (const diagnostic of bounds) ctx.addIssue({ code: 'custom', message: diagnostic.message });
+    if (bounds.length) return z.NEVER;
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      ctx.addIssue({ code: 'custom', message: 'Expected a plain JSON object' });
+      return z.NEVER;
+    }
+    const entries: [string, z.output<V>][] = [];
+    const seen = new Set<string>();
+    let invalid = false;
+    for (const [key, child] of Object.entries(value)) {
+      const parsedKey = keySchema.safeParse(key);
+      const parsedValue = valueSchema.safeParse(child);
+      for (const parsed of [parsedKey, parsedValue]) {
+        if (!parsed.success) {
+          invalid = true;
+          for (const issue of parsed.error.issues)
+            ctx.addIssue({ ...issue, path: [key, ...issue.path] });
+        }
+      }
+      if (parsedKey.success && parsedValue.success) {
+        if (seen.has(parsedKey.data)) {
+          invalid = true;
+          ctx.addIssue({ code: 'custom', path: [key], message: 'Duplicate normalized record key' });
+        }
+        seen.add(parsedKey.data);
+        entries.push([parsedKey.data, parsedValue.data]);
+      }
+    }
+    return invalid ? z.NEVER : Object.fromEntries(entries);
+  });
+}
 export const JsonSchemaSchema = z.union([z.boolean(), JsonObjectSchema]);
 export type JsonSchema = z.infer<typeof JsonSchemaSchema>;
 

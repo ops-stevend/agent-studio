@@ -8,6 +8,8 @@ import {
   UtcTimestampSchema,
   checkJsonBounds,
   validatePayload,
+  mappedSchemaCompatibility,
+  analyzeDataCycles,
   type PublishedAgentDefinition,
   type PortDefinition,
 } from '@swarm-studio/domain';
@@ -102,7 +104,7 @@ export function swarmSchemaDiagnostics(error: z.ZodError): SwarmDiagnostic[] {
   });
 }
 
-/** Design-time validation only; full port compatibility and communication policy arrive later. */
+/** Conservative design-time compatibility only; full communication policy arrives in SWARM-008. */
 export function validateSwarmDesign(swarm: unknown, agents: readonly unknown[]): SwarmDiagnostic[] {
   const bounds = checkJsonBounds({ swarm, agents }, 4_194_304);
   if (bounds.length) return bounds;
@@ -179,16 +181,8 @@ export function validateSwarmDesign(swarm: unknown, agents: readonly unknown[]):
       }
     }
   });
-  value.controlNodes.forEach((node, index) => {
+  value.controlNodes.forEach((node) => {
     ports.set(node.id, { inputs: node.inputPorts, outputs: node.outputPorts });
-    if (!['swarm_input', 'swarm_output', 'end'].includes(node.kind))
-      add(
-        'control.configuration_later',
-        `/controlNodes/${index}`,
-        'Advanced control configuration is reserved for SWARM-007',
-        { nodeId: node.id },
-        'warning',
-      );
   });
   const endpoint = (
     address: { nodeId: string; portId: string },
@@ -214,6 +208,41 @@ export function validateSwarmDesign(swarm: unknown, agents: readonly unknown[]):
   value.dataConnections.forEach((connection, index) => {
     endpoint(connection.source, 'outputs', `/dataConnections/${index}/source`, connection.id);
     endpoint(connection.target, 'inputs', `/dataConnections/${index}/target`, connection.id);
+    if (!connection.enabled) return;
+    const source = ports
+      .get(connection.source.nodeId)
+      ?.outputs.find((port) => port.id === connection.source.portId);
+    const target = ports
+      .get(connection.target.nodeId)
+      ?.inputs.find((port) => port.id === connection.target.portId);
+    if (!source || !target) return;
+    const compatibility = mappedSchemaCompatibility(
+      source.schema,
+      target.schema,
+      connection.mapping,
+    );
+    const context = { connectionId: connection.id };
+    const path = `/dataConnections/${index}/validationMode`;
+    if (compatibility.status === 'incompatible')
+      add(
+        'connection.incompatible',
+        path,
+        'Mapped output schema is incompatible with the target input schema',
+        context,
+      );
+    else if (compatibility.status === 'unknown') {
+      const allowed =
+        connection.validationMode === 'dynamic' || connection.mapping.kind !== 'identity';
+      add(
+        allowed ? 'connection.dynamic_validation' : 'connection.validation_required',
+        path,
+        allowed
+          ? 'Compatibility is undetermined; every delivered payload must be validated against the target schema at runtime'
+          : 'Compatibility is undetermined; choose dynamic validation or an explicit mapping',
+        context,
+        allowed ? 'warning' : 'error',
+      );
+    }
   });
   value.communicationChannels.forEach((channel, index) => {
     for (const field of ['senderId', 'recipientId'] as const)
@@ -247,5 +276,74 @@ export function validateSwarmDesign(swarm: unknown, agents: readonly unknown[]):
         { nodeId: id },
         'warning',
       );
+  const cycles = analyzeDataCycles(value);
+  if (cycles.components.length && value.executionPolicy.completion === 'all_terminal')
+    add(
+      'cycle.bounded',
+      '/executionPolicy',
+      'Feedback cycles have finite activation/time bounds; bounds do not prove successful completion',
+      {},
+      'warning',
+    );
+  const reachable = (starts: string[], destinations: Set<string>): boolean => {
+    const seen = new Set<string>();
+    const pending = [...starts];
+    while (pending.length) {
+      const next = pending.pop()!;
+      if (destinations.has(next)) return true;
+      if (seen.has(next)) continue;
+      seen.add(next);
+      for (const edge of value.dataConnections)
+        if (edge.enabled && edge.source.nodeId === next && !seen.has(edge.target.nodeId))
+          pending.push(edge.target.nodeId);
+    }
+    return false;
+  };
+  if (value.executionPolicy.completion === 'end_node') {
+    const ends = new Set(
+      value.controlNodes.filter((node) => node.kind === 'end').map((node) => node.id),
+    );
+    if (!ends.size)
+      add(
+        'completion.end_missing',
+        '/executionPolicy/completion',
+        'End-node completion requires an End control',
+      );
+    else {
+      const otherNodes = [...nodeIds].filter((id) => !ends.has(id));
+      if (otherNodes.length && !reachable(otherNodes, ends))
+        add(
+          'completion.end_unreachable',
+          '/executionPolicy/completion',
+          'End-node completion requires an enabled data path to an End control',
+        );
+      for (const component of cycles.components)
+        if (!reachable(component, ends))
+          add(
+            'cycle.end_unreachable',
+            '/executionPolicy/completion',
+            'Feedback component has no enabled data path to an End control',
+            { nodeId: component[0]! },
+          );
+    }
+  }
+  if (value.executionPolicy.completion === 'outputs_ready') {
+    const outputs = new Set(value.outputs.map((binding) => binding.source.nodeId));
+    if (!outputs.size)
+      add(
+        'completion.outputs_missing',
+        '/executionPolicy/completion',
+        'Output completion requires at least one exposed output',
+      );
+    else
+      for (const component of cycles.components)
+        if (!reachable(component, outputs))
+          add(
+            'cycle.output_unreachable',
+            '/executionPolicy/completion',
+            'Feedback component has no enabled data path to an exposed output',
+            { nodeId: component[0]! },
+          );
+  }
   return diagnostics;
 }

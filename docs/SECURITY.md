@@ -46,16 +46,40 @@ increase finite agent limits, and required cost accounting cannot be weakened.
 
 Swarm JSON exchange preserves data edges separately from directional conversation
 permissions. Imported connections can be inspected and removed in this milestone;
-their presence does not authorize communication or tools. Basic controls describe
-interfaces/outcomes only. No execution action, scheduler, provider call, or control
-executor is supplied by the canvas. Full graph/policy enforcement remains
-SWARM-007/008 and execution enforcement begins in SWARM-009.
+their presence does not authorize communication or tools. SWARM-007 now authors
+data connections and all control configurations; no execution action, scheduler,
+provider call, or human-approval decision is supplied by the canvas. Pure operators
+are tested independently of scheduling. Full graph/communication-policy enforcement
+remains SWARM-008 and execution enforcement begins in SWARM-009.
 
 Autosave conflicts pause further writes and retain local edits. Reloading is an
 explicit choice that discards the unsaved graph; users can export local JSON first.
 Clipboard operations are internal editor state and do not grant operating-system
 clipboard, filesystem, or network permissions. Persisted graph text is rendered as
 React text/escaped JSON; it is not evaluated as code.
+
+SWARM-007 treats conditions and mappings as bounded declarative data, never
+JavaScript or shell expressions. JSON Pointers select own properties. Router and
+join helpers use deterministic rules; join candidates remain scoped to the same
+run, node, and correlation group. Dynamic validation permits unknown static
+compatibility with a warning; it does not override known incompatibility or exempt
+actual payloads from target-schema checks. Finite feedback caps prevent an
+unbounded configuration but do not prove successful termination; reaching a cap
+is exhaustion, not success.
+
+Domain JSON parsing preserves legitimate own keys through a bounded clone rather
+than silently normalizing them. Bounds reject getters, custom prototypes, sparse
+arrays, extra array properties, cycles, nonfinite values, and excessive depth/size.
+Ajv checks the original bounded payload and uses `ownProperties: true`; inherited
+prototype members do not satisfy required fields. Named `__proto__` entries in
+schema-bearing maps are explicitly rejected because the compiler cannot reliably
+preserve their meaning. This restriction applies to schema declarations, not
+ordinary payload keys, which remain preserved and can be validated through
+pattern/additional-properties schemas.
+
+Schema regular expressions still execute synchronously. Bounds and conservative
+compatibility are not CPU isolation for hostile regexes; that limitation remains
+open for later hardening and must not be presented as resolved by SWARM-007.
 
 - Bind locally by default; constrain development CORS and protect local API origins.
   Single-user operation still requires protection from untrusted browser origins.

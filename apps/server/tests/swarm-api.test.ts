@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase, DefinitionRepository } from '@swarm-studio/database';
-import { parseEntity, deserializeEntity, type SwarmDefinition } from '@swarm-studio/domain';
+import {
+  parseEntity,
+  deserializeEntity,
+  DataConnectionSchema,
+  type SwarmDefinition,
+} from '@swarm-studio/domain';
 import { SwarmResourceSchema, SwarmEditorResponseSchema } from '@swarm-studio/shared/swarm-api';
 import { buildApp } from '../src/app.js';
 import { parseEnvironment } from '../src/config.js';
@@ -127,6 +132,21 @@ describe('visual swarm design HTTP API (SQLite, no execution)', () => {
   it('persists 50 independent instances, complete layout and viewport after reload', async () => {
     const { app, path } = await setup();
     const source = swarm(50);
+    source.dataConnections = [
+      DataConnectionSchema.parse({
+        id: 'persistent-typed-edge',
+        source: { nodeId: 'node-0', portId: 'answer' },
+        target: { nodeId: 'node-1', portId: 'question' },
+        condition: { op: 'equals', path: '', value: 'ready' },
+        mapping: { kind: 'select', path: '' },
+        validationMode: 'dynamic',
+        delivery: 'on_completion',
+        activation: 'none',
+        correlation: 'new',
+        queue: 'latest',
+        required: false,
+      }),
+    ];
     const created = await create(app, source);
     expect(created.value.id).not.toBe(source.id);
     expect(created.value.metadata.createdAt).not.toBe(timestamp);
@@ -157,6 +177,7 @@ describe('visual swarm design HTTP API (SQLite, no execution)', () => {
     const editor = SwarmEditorResponseSchema.parse(response.json());
     expect(editor.resource.value.agentNodes).toHaveLength(50);
     expect(editor.resource.value.canvas).toEqual(moved.canvas);
+    expect(editor.resource.value.dataConnections).toEqual(source.dataConnections);
     expect(editor.agents).toHaveLength(1);
     expect(editor.resource.value.agentNodes[0]!.overrides.inputDefaults.question).toBe(
       'Question 0',

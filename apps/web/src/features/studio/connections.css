@@ -1,0 +1,58 @@
+:root {
+  --feedback: #e6bc7b;
+}
+:root[data-theme='light'] {
+  --feedback: #885316;
+}
+.studio-mapped-dialog,
+.studio-policy-dialog {
+  width: min(650px, calc(100vw - 32px));
+  max-height: 90vh;
+  overflow: auto;
+}
+.studio-mapped-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  margin: 22px 0;
+}
+.studio-compatibility {
+  padding: 12px 13px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+  background: var(--bg);
+}
+.studio-compatibility strong {
+  display: block;
+  font-size: 11px;
+  margin-bottom: 5px;
+  color: var(--accent);
+}
+.studio-compatibility.incompatible,
+.studio-compatibility.invalid {
+  color: var(--error-text);
+}
+.studio-compatibility.incompatible strong,
+.studio-compatibility.invalid strong {
+  color: var(--error-text);
+}
+.studio-compatibility.unknown strong {
+  color: var(--feedback);
+}
+.studio-feedback-edge .react-flow__edge-text {
+  fill: var(--feedback);
+}
+.studio-conditional-edge .react-flow__edge-path {
+  stroke-width: 2px;
+}
+.studio-node .react-flow__handle.connectable {
+  width: 10px;
+  height: 10px;
+  cursor: crosshair;
+}
+.studio-node .react-flow__handle.connectable:hover {
+  box-shadow: 0 0 0 5px var(--accent-bg);
+}

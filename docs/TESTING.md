@@ -54,7 +54,7 @@ Exact final command results and acceptance evidence belong in the milestone
 implementation status and independent review report; test presence alone is not
 an acceptance claim.
 
-SWARM-006 verification is in progress. Shared design tests cover exact version
+SWARM-006 shared design tests cover exact version
 resolution, unique editor projections, unresolved draft references, valid/reduced
 instance overrides, structural endpoints, exposed bindings, layout membership,
 safe diagnostics, and JSON bounds. Server tests use isolated SQLite databases to
@@ -71,6 +71,26 @@ graph is an editor scalability fixture, not simulated agent execution. Exact
 passing results, measured browser behavior, independent review, and acceptance
 remain tracked in the milestone status/review documents. No provider integration,
 conversation routing, tool invocation, or execution performance is claimed.
+
+SWARM-007 verification is in progress. Domain tests cover the conservative
+compatibility subset, unknown results, mapped schema inference, integer widening,
+objects/arrays/constants, finite default bounds, and enabled feedback components.
+Shared tests exercise authoritative endpoint resolution, static/dynamic decisions,
+known-incompatible rejection, completion destinations, and draft/publication
+diagnostics. Pure engine tests cover pointers, conditions, mappings, router
+selection, joins scoped by run/node/correlation, and adversarial own-property data.
+
+Lossless JSON regressions check nested own prototype-named keys through entity
+round trips, API request schemas, mapping fields, schema example/default data, and
+typed layout dictionaries. Payload tests validate original values, reject extra
+own keys when prohibited, require own rather than inherited fields, and explicitly
+reject unsupported named schema-map entries. Unsafe accessor/prototype/cycle/sparse
+array inputs remain rejected before cloning. Editor/browser tests target typed
+connection creation and configuration, control editors, feedback visualization,
+policy/public bindings, persistence, and unknown/incompatible feedback.
+Final pass/fail results, independent review, and acceptance remain in milestone
+status/review documents; these descriptions do not claim live runtime or durable
+execution verification.
 
 Use Vitest for domain, repository, engine, runtime contract, and policy coverage;
 isolated temporary SQLite databases for persistence; and Playwright for browser
@@ -90,3 +110,8 @@ For each milestone, record exact verification commands, outcomes, unmet criteria
 and limitations in its completion report and implementation status. SWARM-020
 requires acceptance traceability, security/reliability review, browser inspection,
 and measured representative performance, including graphs of at least 50 nodes.
+
+Vitest runs at most four workers to bound CPU contention on shared hosts. CLI
+subprocess integration tests retain their assertions and five-second timeout;
+run browser verification separately from production/package builds because the
+development watcher restarts when package output changes.

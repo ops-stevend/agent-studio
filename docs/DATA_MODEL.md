@@ -2,6 +2,7 @@
 
 Status: SWARM-002 contracts, SWARM-003 SQLite repositories/migrations, and
 SWARM-005 Agent Builder configuration contracts implemented.
+SWARM-007 typed connection/control editing and conservative validation are in progress.
 
 ## Identifiers, versions, and instances
 
@@ -57,6 +58,17 @@ channels separately specify sender/recipient, message types, byte/count/rate
 limits, approval, activation, and optional payload schema. Data edges grant no
 conversational permission.
 
+SWARM-007 adds `DataConnection.validationMode`, `static` by default or `dynamic`.
+Compatibility evaluates the mapped output against the target input using a
+conservative supported subset: primitive type sets, integer-to-number widening,
+finite source constants/enums, homogeneous arrays, and simple object
+properties/requirements/additional-properties rules. Identical valid schemas can
+also be recognized directly. Unsupported constraints/combinators or uncertain
+mapping paths return unknown, not a fabricated proof of compatibility. Known
+incompatibility is an error even in dynamic mode. Unknown identity/static
+connections are errors; explicit nonidentity mappings or dynamic mode retain
+unknown results with warnings and mandatory actual-payload validation.
+
 Swarms contain agent nodes, control nodes, both edge types, exposed port bindings,
 execution policy, and canvas metadata. All seven controls have typed contracts:
 swarm input/output, router, join, transform, human approval, and end. Conditions
@@ -92,6 +104,8 @@ artifact references expose ID/MIME/checksum; trusted storage uses managed object
 - `execution.ts`: execution records and local relationship invariants.
 - `lifecycle.ts`: frozen run/session/turn transition tables and helpers.
 - `schema-contracts.ts`: JSON bounds, schema compilation, payload validation.
+- `json-bounds.ts`: reusable plain-JSON bounds and descriptor checks.
+- `flow-compatibility.ts`: conservative schema/mapping comparison and enabled data-cycle analysis.
 - `serialization.ts`: bounded parsing, versioned envelopes, immutable snapshots.
 
 Use `parseEntity` or deserializers for untrusted input. Exported raw Zod schemas
@@ -101,6 +115,17 @@ getters, custom prototypes, sparse arrays, cycles, and undefined are rejected.
 Bounds: depth 64; 20,000 values; 128 KiB/schema; 1 MiB/payload; 4 MiB/entity or snapshot.
 Check both raw and default-expanded/wrapped data so successful serialization is
 readable under the same limits.
+
+JSON parsing deep-clones values without dropping own prototype-named keys. Mapping
+field dictionaries preserve valid arbitrary names; canvas dictionaries validate
+opaque-ID keys rather than silently discarding them. Actual payload validation
+uses the original bounded value, with Ajv own-property checks so inherited
+`constructor`, `toString`, or `__proto__` members cannot satisfy `required`.
+Because the compiler cannot reliably preserve named `__proto__` entries in
+schema-bearing maps such as `properties`, those declarations are explicitly
+unsupported. Payload keys themselves remain supported: pattern-properties or
+additional-properties contracts can validate them. Schema examples/default data
+retain those keys.
 
 Contracts use synchronous JSON Schema draft 2020-12, document-local refs, and
 standard `ajv-formats`. Reject external loading and `$async`. Never coerce, insert
@@ -203,8 +228,14 @@ binding addresses, input override values, reduced instance limits, required cost
 accounting, and layout membership. Missing saved positions produce warnings;
 orphaned layout entries and unresolved pins produce errors. Structurally valid
 drafts can retain semantic errors for repair. Publication rejects these errors
-without modifying the owner/history. Full schema compatibility, required-input
-analysis, communication policy, and execution readiness remain later milestones.
+without modifying the owner/history. SWARM-007 adds conservative mapped-schema
+compatibility and enabled data-edge cycle checks. Finite positive activation and
+duration defaults already bound omitted execution policies; no extra raw-input
+flag is required. `end_node` completion requires an End destination/path, and
+`outputs_ready` requires exposed outputs; feedback components require paths to the
+selected completion destination. Bounded `all_terminal` feedback warns that
+exhaustion does not establish success. Full graph/communication policy and execution
+readiness remain later milestones.
 
 Connections enable foreign keys, recursive triggers, WAL, a five-second busy
 timeout, and FULL synchronous durability. The synchronous transaction wrapper

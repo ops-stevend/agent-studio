@@ -46,6 +46,7 @@ function connectedGraph(): SwarmDefinition {
     dataConnections: [
       {
         id: 'data',
+        validationMode: 'static',
         source: { nodeId: a, portId: 'answer' },
         target: { nodeId: b, portId: 'question' },
         enabled: true,

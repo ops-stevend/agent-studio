@@ -3,8 +3,8 @@
 A local-first platform for creating custom AI agents, assembling visual swarms,
 and executing and monitoring their work through managed runtimes.
 
-**Current scope:** SWARM-001–005 foundation, domain contracts, persistence, application shell,
-and custom Agent Builder and Library.
+**Current scope:** SWARM-001–007 foundation, domain contracts, persistence, application shell,
+custom Agent Builder and Library, and Visual Swarm Studio.
 The frontend shows real persisted dashboard counts and local API status. Agent/swarm schemas, lifecycle validation,
 serialization, and immutable snapshots are available in `packages/domain`.
 Agent/swarm definitions and execution records persist in local SQLite through
@@ -16,18 +16,23 @@ identity, runtime configuration, typed ports, tool grants, and behavior, with
 validation, a node preview, immutable publishing, and version history.
 See the [Agent Builder guide](docs/AGENT_BUILDER.md).
 
-**In progress: SWARM-006 Visual Swarm Studio.** The implementation adds a React
-Flow canvas and Swarm Library with published-agent instances, instance overrides,
-layout/viewport persistence, undo/redo, copy/paste, revisioned autosave, and swarm
-versioning/import/export. Verification and independent acceptance are tracked in
+The React Flow canvas and Swarm Library provide published-agent instances, instance
+overrides, layout/viewport persistence, undo/redo, copy/paste, revisioned autosave,
+and swarm versioning/import/export.
+
+**SWARM-007 Typed Data Connections and Control Nodes.** The
+implementation adds connection authoring and inspectors, conservative schema
+compatibility, explicit dynamic-validation warnings, all seven control editors,
+declarative mappings/conditions, and bounded feedback-cycle analysis. Verification
+and independent acceptance are tracked in
 [implementation status](docs/IMPLEMENTATION_STATUS.md). See the
 [Swarm Studio guide](docs/SWARM_STUDIO.md) for current controls and limits.
 
 Runtime and tool catalogs currently describe configuration only: the default
 runtime profile is **Custom configuration**, the tool catalog is empty, and no
-provider executes an agent. Connection editing and advanced controls arrive in
-SWARM-007, full graph/communication validation in SWARM-008, and the execution
-engine in SWARM-009.
+provider executes an agent. Full graph/communication policy validation arrives in
+SWARM-008 and the execution engine in SWARM-009. Deterministic data-flow helpers
+are available for testing; they do not schedule or execute a swarm.
 No credentials are needed. Credential references are metadata; protected secret
 storage is not implemented.
 

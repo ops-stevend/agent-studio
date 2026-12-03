@@ -7,6 +7,7 @@ import {
   JsonObjectSchema,
   JsonSchemaSchema,
   JsonValueSchema,
+  losslessJsonRecordSchema,
   MemoryPolicySchema,
   MessageTypeSchema,
   MetadataSchema,
@@ -218,7 +219,7 @@ export const MappingSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('select'), path: JsonPointerSchema }),
   z.strictObject({
     kind: z.literal('object'),
-    fields: z.record(
+    fields: losslessJsonRecordSchema(
       z.string().min(1),
       z.discriminatedUnion('kind', [
         z.strictObject({ kind: z.literal('select'), path: JsonPointerSchema }),
@@ -238,6 +239,7 @@ export const DataConnectionSchema = z.strictObject({
   condition: ConditionSchema.optional(),
   activation: z.enum(['none', 'when_ready', 'immediate']).default('when_ready'),
   mapping: MappingSchema.prefault({ kind: 'identity' }),
+  validationMode: z.enum(['static', 'dynamic']).default('static'),
   correlation: z.enum(['preserve', 'new']).default('preserve'),
   queue: z.enum(['fifo', 'latest']).default('fifo'),
   required: z.boolean().default(true),
@@ -351,17 +353,15 @@ export const SwarmExecutionPolicySchema = z.strictObject({
   maxNestingDepth: z.number().int().positive().default(5),
 });
 export const CanvasLayoutSchema = z.strictObject({
-  nodes: z
-    .record(
-      IdSchema,
-      z.strictObject({
-        x: z.number(),
-        y: z.number(),
-        width: z.number().positive().optional(),
-        height: z.number().positive().optional(),
-      }),
-    )
-    .default({}),
+  nodes: losslessJsonRecordSchema(
+    IdSchema,
+    z.strictObject({
+      x: z.number(),
+      y: z.number(),
+      width: z.number().positive().optional(),
+      height: z.number().positive().optional(),
+    }),
+  ).default({}),
   viewport: z
     .strictObject({ x: z.number(), y: z.number(), zoom: z.number().positive() })
     .optional(),

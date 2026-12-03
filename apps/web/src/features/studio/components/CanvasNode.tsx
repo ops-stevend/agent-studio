@@ -12,6 +12,7 @@ export type CanvasNodeData = {
   inputs: PortDefinition[];
   outputs: PortDefinition[];
   valid: boolean;
+  connectable: boolean;
 };
 export type CanvasFlowNode = Node<CanvasNodeData, 'agent' | 'control'>;
 function portType(port: PortDefinition): string {
@@ -61,7 +62,8 @@ export const CanvasNode = memo(function CanvasNode({
                 position={Position.Left}
                 id={port.id}
                 style={{ top: 82 + index * 25 }}
-                isConnectable={false}
+                isConnectable={data.connectable}
+                aria-label={`Input ${port.name}`}
               />
               <span>{port.name}</span>
               <small>{portType(port)}</small>
@@ -78,7 +80,8 @@ export const CanvasNode = memo(function CanvasNode({
                 position={Position.Right}
                 id={port.id}
                 style={{ top: 82 + index * 25 }}
-                isConnectable={false}
+                isConnectable={data.connectable}
+                aria-label={`Output ${port.name}`}
               />
             </div>
           ))}

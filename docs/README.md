@@ -13,6 +13,7 @@ and the current specification before starting work.
 - [Testing and evidence policy](TESTING.md)
 - [Agent Builder guide](AGENT_BUILDER.md)
 - [Swarm Studio guide](SWARM_STUDIO.md)
+- [Typed data-flow decisions and limits](adr/0007-typed-dataflow.md)
 - [Database backup and recovery](BACKUP_RECOVERY.md)
 - [Development, GitHub, and delegation workflow](DEVELOPMENT_WORKFLOW.md)
 - [Architecture decision records](adr/README.md)
