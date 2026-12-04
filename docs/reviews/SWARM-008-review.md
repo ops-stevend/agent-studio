@@ -1,8 +1,8 @@
 # SWARM-008 independent implementation review
 
-Verdict: **PENDING — final verification**. SW008-R1 and SW008-R2 are remediated.
-Full integrated verification, browser evidence, and final delivery gates remain
-pending; this report does not accept the milestone.
+Verdict: **ACCEPTED** for the SWARM-008 design-time scope. SW008-R1 and
+SW008-R2 are remediated; no unresolved findings remain. Final documentation
+commit CI and merge remain delivery gates, not completed by this review.
 
 ## Scope
 
@@ -82,6 +82,10 @@ edited by this reviewer.
 - Graph, matrix and per-agent controls use the canonical communication channel
   store, sharing normal edit/history persistence. Conversation handle routing is
   distinct from typed ports, and controls cannot be conversation endpoints.
+- Server validation results bind to the exact immutable editor value submitted.
+  Late responses for superseded values are discarded, and edits/replacement hide
+  earlier results. This also avoids generation-reset collisions after publishing.
+  Diagnostic selection resolves channel, data edge, node and public binding IDs.
 
 ## Verification
 
@@ -89,15 +93,23 @@ edited by this reviewer.
   initial versions returned no diagnostics; corrected versions reject both
   invalid graphs and accept explicit activating permission.
 - Independently ran graph-view helpers: 3 tests passed in 357 ms.
-- Lead reports the corrected full unit suite passing: 257 tests across 33 files,
-  18.98 seconds. These results were supplied by the lead,
-  not independently rerun by this reviewer.
-- Lead reports the first real browser communication scenario passing in 16.5 s:
-  directional matrix, graph modes, policy editor, persisted disable/reload, and
-  the Swarm policy opener. Inspected its assertions and the additional pending
-  diagnostic-focus/repair/publication scenario. Screenshot and final full browser
-  run remain outstanding.
-- Full updated checks and browser artifacts remain pending. Execution does not
-  exist in SWARM-008; its future endpoint must call the authoritative validation
-  gate before queueing work. Operational messaging and durable approvals remain
-  SWARM-009/010/016 work.
+- Independently reran the final graph-view, communication UI and engine policy
+  tests: 19 tests across 3 files passed in 1.83 seconds.
+- Lead reports exact code checkpoint `7b7eb05` full verification: 257 tests
+  across 33 files passed in 22.69 seconds, lint passed, production build passed,
+  and all 17 real browser tests passed in about one minute. These full-suite
+  results were supplied by the lead, not independently rerun by this reviewer.
+- Browser assertions cover matrix/graph direction and modes, policy editing,
+  saved disable/reload, manual server validation, affected-node focus, input
+  repair and successful publication without stale diagnostic reappearance.
+- Independently inspected the communication screenshot, retained at
+  `docs/reviews/assets/swarm-008-communication-policy.png`: Combined mode shows
+  distinct solid data and dashed disabled conversation edges, zero errors and
+  two explicit execution-unavailable warnings; no visible overflow.
+- Lead reports both checkpoint GitHub CI runs `47280300560` and `47280199101`
+  successful, including full typecheck/build/unit/browser checks. Final review
+  documentation commit CI and verified merge remain delivery gates.
+- Execution does not exist in SWARM-008; its future endpoint must call the
+  authoritative validation gate before queueing work. Operational messaging and
+  durable approvals remain SWARM-009/010/016 work. This acceptance does not claim
+  those future integrations or live provider execution have been implemented.

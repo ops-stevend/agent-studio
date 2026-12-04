@@ -3,9 +3,9 @@
 A local-first platform for creating custom AI agents, assembling visual swarms,
 and executing and monitoring their work through managed runtimes.
 
-**Current scope:** SWARM-001–007 foundation, domain contracts, persistence, application shell,
-custom Agent Builder and Library, and Visual Swarm Studio. SWARM-008 communication
-policies and authoritative graph validation are in progress.
+**Current scope:** SWARM-001–008 foundation, domain contracts, persistence, application shell,
+custom Agent Builder and Library, and Visual Swarm Studio. SWARM-008 adds communication
+policies and authoritative graph validation.
 The frontend shows real persisted dashboard counts and local API status. Agent/swarm schemas, lifecycle validation,
 serialization, and immutable snapshots are available in `packages/domain`.
 Agent/swarm definitions and execution records persist in local SQLite through
