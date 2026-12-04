@@ -13,6 +13,8 @@ and the current specification before starting work.
 - [Testing and evidence policy](TESTING.md)
 - [Agent Builder guide](AGENT_BUILDER.md)
 - [Swarm Studio guide](SWARM_STUDIO.md)
+- [Executing swarms and demo configuration](EXECUTING_SWARMS.md)
+- [Durable execution decision](adr/0009-durable-execution.md)
 - [Typed data-flow decisions and limits](adr/0007-typed-dataflow.md)
 - [Communication policy and authoritative validation](adr/0008-communication-policy.md)
 - [Database backup and recovery](BACKUP_RECOVERY.md)

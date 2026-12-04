@@ -10,6 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@swarm-studio/domain": "workspace:*"
+    "@swarm-studio/domain": "workspace:*",
+    "@swarm-studio/database": "workspace:*",
+    "@swarm-studio/runtimes": "workspace:*"
   }
 }

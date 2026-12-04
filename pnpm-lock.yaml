@@ -239,6 +239,9 @@ importers:
       '@swarm-studio/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@swarm-studio/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@swarm-studio/runtimes':
         specifier: workspace:*
         version: link:../../packages/runtimes
@@ -385,9 +388,15 @@ importers:
 
   packages/engine:
     dependencies:
+      '@swarm-studio/database':
+        specifier: workspace:*
+        version: link:../database
       '@swarm-studio/domain':
         specifier: workspace:*
         version: link:../domain
+      '@swarm-studio/runtimes':
+        specifier: workspace:*
+        version: link:../runtimes
 
   packages/runtimes:
     dependencies:

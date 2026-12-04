@@ -5,3 +5,4 @@ export * from './lifecycle.js';
 export * from './schema-contracts.js';
 export * from './serialization.js';
 export * from './flow-compatibility.js';
+export * from './runtime-executor.js';

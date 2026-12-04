@@ -207,3 +207,12 @@ run-start boundary must validate the pinned graph, actual inputs and executor
 availability, then enforce credential access, grants, budgets, and approvals.
 There is no run-start endpoint or durable scheduler in SWARM-008. Structural
 readiness and finite feedback limits still do not prove successful termination.
+
+## SWARM-009 implementation
+
+The durable engine and demo executor are implemented and independently accepted. See
+[ADR0009](adr/0009-durable-execution.md) for transaction, lease, readiness,
+wall-time duration, recovery, and completion decisions, and the
+[execution guide](EXECUTING_SWARMS.md) for the current operational surface.
+Earlier sections distinguish the pure SWARM-007/008 foundations from this new
+runtime layer. Final acceptance is evidence-backed in implementation status.

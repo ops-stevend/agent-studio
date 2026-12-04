@@ -506,6 +506,8 @@ export const jobs = sqliteTable(
     maxAttempts: integer('max_attempts').notNull(),
     attempts: integer('attempts').notNull(),
     leaseOwner: text('lease_owner'),
+    leaseGeneration: integer('lease_generation').notNull().default(0),
+    lastError: text('last_error'),
     leaseExpiresAt: text('lease_expires_at'),
     updatedAt: text('updated_at').notNull(),
     state: text('state').notNull(),
@@ -733,4 +735,36 @@ export const usageRecords = sqliteTable(
     check('usage_records_value_json', sql`json_valid("value")`),
     index('usage_records_run_id_recorded_at_id_idx').on(t.runId, t.recordedAt, t.id),
   ],
+);
+
+export const schedulerDispatch = sqliteTable('scheduler_dispatch', {
+  runId: text('run_id')
+    .primaryKey()
+    .references(() => runs.id, { onDelete: 'restrict' }),
+  sequence: integer('sequence').notNull(),
+});
+export const schedulerClock = sqliteTable('scheduler_clock', {
+  id: integer('id').primaryKey(),
+  sequence: integer('sequence').notNull(),
+});
+export const executionStates = sqliteTable('execution_states', {
+  runId: text('run_id')
+    .primaryKey()
+    .references(() => runs.id, { onDelete: 'restrict' }),
+  snapshot: text('snapshot').notNull(),
+  value: text('value', { mode: 'json' }).$type<unknown>().notNull(),
+  revision: integer('revision').notNull().default(0),
+  updatedAt: text('updated_at').notNull(),
+});
+export const executionDeliveries = sqliteTable(
+  'execution_deliveries',
+  {
+    runId: text('run_id')
+      .notNull()
+      .references(() => runs.id, { onDelete: 'restrict' }),
+    idempotencyKey: text('idempotency_key').notNull(),
+    content: text('content').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.idempotencyKey] })],
 );

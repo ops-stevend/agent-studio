@@ -12,5 +12,6 @@ such as `0001-decision-title.md`.
 - [0006: Visual canvas and autosave](0006-visual-canvas.md)
 - [0007: Typed data connections and control operators](0007-typed-dataflow.md)
 - [0008: Communication policy and authoritative validation](0008-communication-policy.md)
+- [0009: Durable execution and the simulated runtime](0009-durable-execution.md)
 
 The supplied overall architecture is recorded in `../ARCHITECTURE.md` and SWARM-000.

@@ -271,3 +271,12 @@ timeout, and FULL synchronous durability. The synchronous transaction wrapper
 supports nesting and rejects async callbacks/Promise results. SQLite migrations
 are checksummed and transactional. Backup/migration procedures are in
 [BACKUP_RECOVERY.md](BACKUP_RECOVERY.md).
+
+## SWARM-009 execution persistence
+
+Migration 0001 adds job lease generations and bounded error metadata, persisted
+fair-dispatch sequence tables, immutable complete run snapshots with revisioned
+JSON checkpoints, and immutable logical delivery receipts. Existing migration
+0000 remains checksummed and unchanged. Snapshot writes validate full published
+content against exact stored definition pins. Lease completion composes checkpoint,
+results, events, and downstream scheduling in one immediate transaction.

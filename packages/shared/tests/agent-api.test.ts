@@ -82,7 +82,11 @@ describe('configuration metadata registries', () => {
     }
   });
   it('declares configuration support separately from unavailable execution', () => {
-    expect(catalog().runtimes).toHaveLength(1);
+    expect(catalog().runtimes).toHaveLength(2);
+    expect(catalog().runtimes.find((runtime) => runtime.id === 'demo')).toMatchObject({
+      executionAvailable: true,
+      supports: { model: false, workspace: false, persistentSessions: false },
+    });
     expect(catalog().runtimes[0]).toMatchObject({
       id: 'custom',
       executionAvailable: false,

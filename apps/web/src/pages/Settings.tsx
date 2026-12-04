@@ -122,15 +122,18 @@ export function Settings() {
             <section className="panel settings-section">
               <div className="settings-section-heading">
                 <h2>Execution configuration</h2>
-                <span className="badge muted-badge">Execution not available</span>
+                <span className="badge muted-badge">Simulated demo runtime</span>
               </div>
               <div className="setting-row">
                 <div>
                   <h3>Global concurrency</h3>
-                  <p>Stored execution limit. Configuration controls arrive with the engine.</p>
+                  <p>
+                    The worker uses SWARM_EXECUTION_CONCURRENCY from the server environment. This
+                    stored preference is reserved for a future settings control.
+                  </p>
                 </div>
                 <span className="setting-value">
-                  {query.data.value.globalConcurrency} concurrent tasks
+                  Stored preference: {query.data.value.globalConcurrency}
                 </span>
               </div>
               <div className="setting-row">

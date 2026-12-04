@@ -943,8 +943,10 @@ function RuntimeEditor({
         />
       )}
       <p className="agent-runtime-notice">
-        {descriptor?.unavailableReason ??
-          'This runtime is not registered. Its imported configuration is preserved; execution is unavailable.'}
+        {descriptor?.executionAvailable
+          ? descriptor.description
+          : (descriptor?.unavailableReason ??
+            'This runtime is not registered. Its imported configuration is preserved; execution is unavailable.')}
       </p>
       {descriptor?.supports.model && (
         <TextField

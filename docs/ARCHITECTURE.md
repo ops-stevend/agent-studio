@@ -164,3 +164,11 @@ database before listening and closes it during shutdown. The engine remains a
 boundary without scheduling; its SWARM-007 helpers are pure deterministic data-flow
 operations. Runtime/tool packages currently supply configuration metadata only.
 See [ADR 0001](adr/0001-foundation-toolchain.md).
+
+SWARM-009 implementation adds a SQLite-backed `ExecutionEngine`, fenced job claims,
+revisioned checkpoints, full immutable run snapshots, and a minimal executor
+contract. The demo executor is explicitly simulated. Server run entry resolves
+stored pins and authoritative configuration before writes. The basic run page
+polls bounded REST snapshots; full SSE monitoring remains SWARM-017. See
+[ADR0009](adr/0009-durable-execution.md). Independent reviews accepted this scope; verification and delivery status remain
+in `IMPLEMENTATION_STATUS.md`.

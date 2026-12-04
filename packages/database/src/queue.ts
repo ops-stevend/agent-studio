@@ -33,6 +33,11 @@ function jobFromRow(row: typeof jobs.$inferSelect): DurableJob {
   const { value, ...columns } = row;
   return { ...columns, payload: JsonObjectSchema.parse(value) };
 }
+export interface JobLease {
+  job: DurableJob;
+  owner: string;
+  generation: number;
+}
 export interface MessageCursor {
   createdAt: string;
   id: string;
@@ -58,7 +63,7 @@ function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value !== null && typeof value === 'object') {
     return `{${Object.entries(value)
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, entry]) => `${JSON.stringify(key)}:${canonical(entry)}`)
       .join(',')}}`;
   }
@@ -68,6 +73,221 @@ function canonical(value: unknown): string {
 /** Persistence primitives; authorization and scheduling remain engine responsibilities. */
 export class QueueRepository {
   constructor(private readonly context: DatabaseContext) {}
+
+  /** Claims and concurrency accounting share one SQLite write lock across processes. */
+  claimNext(options: {
+    owner: string;
+    now: string;
+    leaseMs: number;
+    globalConcurrency: number;
+    kinds?: string[];
+  }): JobLease | null {
+    const owner = IdSchema.parse(options.owner);
+    const now = this.timestamp(options.now);
+    const leaseMs = z.number().int().positive().max(86_400_000).parse(options.leaseMs);
+    const concurrency = z.number().int().positive().parse(options.globalConcurrency);
+    const kinds = options.kinds?.map((kind) => z.string().min(1).max(128).parse(kind));
+    return this.context.transaction(() => {
+      const active = this.context.sqlite
+        .prepare("SELECT count(*) AS count FROM jobs WHERE state = 'running'")
+        .get() as { count: number };
+      if (active.count >= concurrency || kinds?.length === 0) return null;
+      const candidate = this.context.sqlite
+        .prepare(
+          `
+        SELECT j.id FROM jobs j JOIN runs r ON r.id = j.run_id
+        LEFT JOIN scheduler_dispatch d ON d.run_id = j.run_id
+        WHERE j.state = 'queued' AND j.available_at <= ? AND j.attempts < j.max_attempts
+          AND r.state IN ('queued','running')
+          AND (SELECT count(*) FROM jobs a WHERE a.run_id = j.run_id AND a.state = 'running') < json_extract(r.value, '$.limits.maxConcurrency')
+          AND (j.session_id IS NULL OR NOT EXISTS (SELECT 1 FROM jobs a WHERE a.session_id = j.session_id AND a.state = 'running'))
+          AND (j.turn_id IS NULL OR NOT EXISTS (
+            SELECT 1 FROM turns earlier JOIN turns current ON current.id = j.turn_id
+            WHERE earlier.session_id = current.session_id AND earlier.sequence < current.sequence
+              AND earlier.state IN ('queued','running','waiting_for_approval','interrupted')
+          ))
+          ${kinds ? `AND j.kind IN (${kinds.map(() => '?').join(',')})` : ''}
+        ORDER BY coalesce(d.sequence, 0), j.priority DESC, j.available_at, j.id LIMIT 1
+      `,
+        )
+        .get(now, ...(kinds ?? [])) as { id: string } | undefined;
+      if (!candidate) return null;
+      const expires = new Date(Date.parse(now) + leaseMs).toISOString();
+      this.context.sqlite
+        .prepare(
+          "UPDATE jobs SET state = 'running', attempts = attempts + 1, lease_owner = ?, lease_expires_at = ?, lease_generation = lease_generation + 1, updated_at = ? WHERE id = ?",
+        )
+        .run(owner, expires, now, candidate.id);
+      this.context.sqlite
+        .prepare('UPDATE scheduler_clock SET sequence = sequence + 1 WHERE id = 1')
+        .run();
+      const job = this.getJob(candidate.id);
+      this.context.sqlite
+        .prepare(
+          'INSERT INTO scheduler_dispatch (run_id,sequence) SELECT ?,sequence FROM scheduler_clock WHERE id = 1 ON CONFLICT(run_id) DO UPDATE SET sequence = excluded.sequence',
+        )
+        .run(job.runId);
+      return { job, owner, generation: job.leaseGeneration };
+    });
+  }
+
+  private timestamp(now: string): string {
+    return new Date(UtcTimestampSchema.parse(now)).toISOString();
+  }
+  private assertLease(lease: JobLease, now: string): DurableJob {
+    const job = this.getJob(lease.job.id);
+    if (
+      job.state !== 'running' ||
+      job.leaseOwner !== lease.owner ||
+      job.leaseGeneration !== lease.generation ||
+      job.leaseExpiresAt === null ||
+      job.leaseExpiresAt <= now
+    )
+      throw new ConflictError('Lease expired or ownership was revoked');
+    return job;
+  }
+  heartbeat(lease: JobLease, now: string, leaseMs: number): boolean {
+    now = this.timestamp(now);
+    z.number().int().positive().max(86_400_000).parse(leaseMs);
+    return this.context.transaction(() => {
+      try {
+        this.assertLease(lease, now);
+      } catch (error) {
+        if (error instanceof ConflictError) return false;
+        throw error;
+      }
+      this.context.sqlite
+        .prepare('UPDATE jobs SET lease_expires_at = ?, updated_at = ? WHERE id = ?')
+        .run(new Date(Date.parse(now) + leaseMs).toISOString(), now, lease.job.id);
+      return true;
+    });
+  }
+  commitLease<T>(lease: JobLease, now: string, effect: () => T): T {
+    now = this.timestamp(now);
+    return this.context.transaction(() => {
+      const job = this.assertLease(lease, now);
+      const run = this.context.sqlite
+        .prepare('SELECT state FROM runs WHERE id = ?')
+        .get(job.runId) as { state: string };
+      if (!['running', 'queued', 'pausing'].includes(run.state))
+        throw new ConflictError('Run cannot accept a result');
+      // DatabaseContext also rejects Promise results and rolls back all callback writes.
+      const result = this.context.transaction(effect);
+      this.context.sqlite
+        .prepare(
+          "UPDATE jobs SET state = 'completed', lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?",
+        )
+        .run(now, job.id);
+      return result;
+    });
+  }
+  retryLease(lease: JobLease, options: { now: string; availableAt: string; reason: string }): void {
+    const now = this.timestamp(options.now),
+      availableAt = this.timestamp(options.availableAt);
+    z.string().min(1).max(4096).parse(options.reason);
+    if (availableAt < now) throw new ConflictError('Retry cannot be scheduled in the past');
+    this.context.transaction(() => {
+      const job = this.assertLease(lease, now);
+      if (job.attempts >= job.maxAttempts) throw new ConflictError('Job retry limit exhausted');
+      this.context.sqlite
+        .prepare(
+          "UPDATE jobs SET state = 'queued', available_at = ?, lease_owner = NULL, lease_expires_at = NULL, lease_generation = lease_generation + 1, updated_at = ?, last_error = ? WHERE id = ?",
+        )
+        .run(availableAt, now, options.reason, job.id);
+    });
+  }
+  failLease(lease: JobLease, now: string, reason: string): void {
+    now = this.timestamp(now);
+    z.string().min(1).max(4096).parse(reason);
+    this.context.transaction(() => {
+      this.assertLease(lease, now);
+      this.context.sqlite
+        .prepare(
+          "UPDATE jobs SET state = 'failed', lease_owner = NULL, lease_expires_at = NULL, lease_generation = lease_generation + 1, updated_at = ?, last_error = ? WHERE id = ?",
+        )
+        .run(now, reason, lease.job.id);
+    });
+  }
+  /** Only queue state changes here; engine must reconcile run, session and turn state. */
+  interruptExpired(now: string): DurableJob[] {
+    now = this.timestamp(now);
+    return this.context.transaction(() => {
+      const expired = this.context.sqlite
+        .prepare(
+          "SELECT id FROM jobs WHERE state = 'running' AND lease_expires_at <= ? ORDER BY id",
+        )
+        .all(now) as { id: string }[];
+      this.context.sqlite
+        .prepare(
+          "UPDATE jobs SET state = 'interrupted', lease_owner = NULL, lease_expires_at = NULL, lease_generation = lease_generation + 1, updated_at = ? WHERE state = 'running' AND lease_expires_at <= ?",
+        )
+        .run(now, now);
+      return expired.map(({ id }) => this.getJob(id));
+    });
+  }
+  /** Engine may call only after establishing replay safety; uncertain external work must stay interrupted. */
+  requeueInterrupted(jobId: string, options: { now: string; availableAt: string }): void {
+    const now = this.timestamp(options.now),
+      availableAt = this.timestamp(options.availableAt);
+    if (availableAt < now) throw new ConflictError('Retry cannot be scheduled in the past');
+    const result = this.context.sqlite
+      .prepare(
+        "UPDATE jobs SET state = 'queued', available_at = ?, updated_at = ? WHERE id = ? AND state = 'interrupted' AND attempts < max_attempts",
+      )
+      .run(availableAt, now, IdSchema.parse(jobId));
+    if (result.changes !== 1) throw new ConflictError('Interrupted job cannot be requeued');
+  }
+  /** Trusted reconciliation only: engine must establish and validate the interrupted outcome. */
+  reconcileJob(jobId: string, now: string, outcome: 'completed' | 'failed' | 'cancelled'): void {
+    const state = z.enum(['completed', 'failed', 'cancelled']).parse(outcome);
+    const result = this.context.sqlite
+      .prepare(
+        "UPDATE jobs SET state = ?, lease_owner = NULL, lease_expires_at = NULL, lease_generation = lease_generation + 1, updated_at = ? WHERE id = ? AND state IN ('interrupted','failed')",
+      )
+      .run(state, this.timestamp(now), IdSchema.parse(jobId));
+    if (result.changes !== 1) throw new ConflictError('Job is not awaiting outcome reconciliation');
+  }
+  cancelRunJobs(runId: string, now: string): number {
+    return this.context.sqlite
+      .prepare(
+        "UPDATE jobs SET state = 'cancelled', lease_owner = NULL, lease_expires_at = NULL, lease_generation = lease_generation + 1, updated_at = ? WHERE run_id = ? AND state IN ('queued','running','interrupted')",
+      )
+      .run(this.timestamp(now), IdSchema.parse(runId)).changes;
+  }
+  listJobs(runId: string): DurableJob[] {
+    return this.context.db
+      .select()
+      .from(jobs)
+      .where(eq(jobs.runId, IdSchema.parse(runId)))
+      .orderBy(asc(jobs.createdAt), asc(jobs.id))
+      .all()
+      .map(jobFromRow);
+  }
+  /** Stable logical key plus semantic content; use inside the same routing transaction. */
+  recordDelivery(runId: string, key: string, content: JsonObject, now: string): boolean {
+    IdSchema.parse(runId);
+    IdSchema.parse(key);
+    if (checkJsonBounds(content, 4_194_304).length)
+      throw new ConflictError('Delivery exceeds JSON bounds');
+    const value = canonical(JsonObjectSchema.parse(content));
+    return this.context.transaction(() => {
+      const old = this.context.sqlite
+        .prepare(
+          'SELECT content FROM execution_deliveries WHERE run_id = ? AND idempotency_key = ?',
+        )
+        .get(runId, key) as { content: string } | undefined;
+      if (old) {
+        if (old.content !== value) throw new ConflictError('Delivery key has different content');
+        return false;
+      }
+      this.context.sqlite
+        .prepare(
+          'INSERT INTO execution_deliveries (run_id,idempotency_key,content,created_at) VALUES (?,?,?,?)',
+        )
+        .run(runId, key, value, this.timestamp(now));
+      return true;
+    });
+  }
 
   createJob(input: CreateJobInput): DurableJob {
     const issues = checkJsonBounds(input, 4_194_304);

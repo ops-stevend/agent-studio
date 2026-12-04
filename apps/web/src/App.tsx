@@ -22,6 +22,9 @@ const SwarmLibrary = lazy(() =>
 const Studio = lazy(() =>
   import('./features/studio/Studio.js').then((module) => ({ default: module.Studio })),
 );
+const RunWorkspace = lazy(() =>
+  import('./features/runs/RunWorkspace.js').then((module) => ({ default: module.RunWorkspace })),
+);
 
 export function App() {
   const settings = useSettingsQuery();
@@ -48,7 +51,8 @@ export function App() {
           <Route path="/studio" element={<Studio />} />
           <Route path="/studio/:id" element={<Studio />} />
           <Route path="/studio/:id/versions/:versionId" element={<Studio />} />
-          {['/tools', '/mission-control', '/knowledge'].map((path) => (
+          <Route path="/mission-control" element={<RunWorkspace />} />
+          {['/tools', '/knowledge'].map((path) => (
             <Route key={path} path={path} element={<ModulePage path={path} />} />
           ))}
           <Route path="*" element={<ModulePage path="not-found" />} />

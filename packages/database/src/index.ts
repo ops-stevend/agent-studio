@@ -3,6 +3,7 @@ export * from './migrations.js';
 export * from './definitions.js';
 export * from './runtime.js';
 export * from './queue.js';
+export * from './execution-store.js';
 export * from './configuration.js';
 export * from './backup.js';
 export * from './errors.js';

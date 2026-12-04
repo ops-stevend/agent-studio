@@ -15,6 +15,10 @@
     "./swarm-api": {
       "types": "./dist/swarm-api.d.ts",
       "default": "./dist/swarm-api.js"
+    },
+    "./run-api": {
+      "types": "./dist/run-api.d.ts",
+      "default": "./dist/run-api.js"
     }
   },
   "types": "./dist/index.d.ts",
