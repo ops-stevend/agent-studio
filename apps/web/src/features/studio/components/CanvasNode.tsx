@@ -13,6 +13,8 @@ export type CanvasNodeData = {
   outputs: PortDefinition[];
   valid: boolean;
   connectable: boolean;
+  communicationVisible?: boolean;
+  communicationConnectable?: boolean;
 };
 export type CanvasFlowNode = Node<CanvasNodeData, 'agent' | 'control'>;
 function portType(port: PortDefinition): string {
@@ -87,20 +89,28 @@ export const CanvasNode = memo(function CanvasNode({
           ))}
         </div>
       </div>
-      <Handle
-        type="target"
-        position={Position.Top}
-        id={conversationHandles.input}
-        className="studio-message-handle"
-        isConnectable={false}
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id={conversationHandles.output}
-        className="studio-message-handle"
-        isConnectable={false}
-      />
+      {data.kind === 'agent' && (
+        <>
+          <Handle
+            type="target"
+            position={Position.Top}
+            id={conversationHandles.input}
+            className="studio-message-handle"
+            isConnectable={data.communicationConnectable ?? false}
+            style={{ visibility: data.communicationVisible ? 'visible' : 'hidden' }}
+            aria-label="Conversation input"
+          />
+          <Handle
+            type="source"
+            position={Position.Bottom}
+            id={conversationHandles.output}
+            className="studio-message-handle"
+            isConnectable={data.communicationConnectable ?? false}
+            style={{ visibility: data.communicationVisible ? 'visible' : 'hidden' }}
+            aria-label="Conversation output"
+          />
+        </>
+      )}
       <div className="studio-node-footer">
         <span>{data.kind === 'agent' ? `Version ${data.version}` : 'Deterministic control'}</span>
         <span>Not running</span>

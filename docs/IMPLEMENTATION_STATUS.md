@@ -7,7 +7,8 @@ SWARM-003 persistence is accepted and merged in PR#4 with passing CI.
 SWARM-004 shell is accepted and merged in PR#5 with passing CI.
 SWARM-005 is independently accepted with minor findings and merged in PR#6 with passing CI.
 SWARM-006 is independently accepted with minor findings and merged in PR#7 with passing CI.
-SWARM-007 is implemented and independently accepted; PR#8 corrected-checkpoint CI/delivery pending. Continuous implementation remains authorized.
+SWARM-007 is independently accepted and merged in PR#8 with passing CI.
+SWARM-008 communication policies and authoritative validation are in progress. Continuous implementation remains authorized.
 
 Implemented: **7/20**. Independently accepted: **7/20**. Completion: **35%**.
 
@@ -20,7 +21,7 @@ Implemented: **7/20**. Independently accepted: **7/20**. Completion: **35%**.
 | SWARM-005     | Custom Agent Builder                  | Complete    | Accepted |
 | SWARM-006     | Visual swarm canvas                   | Complete    | Accepted |
 | SWARM-007     | Typed connections and control nodes   | Complete    | Accepted |
-| SWARM-008     | Communication policies and validation | Pending     | Pending  |
+| SWARM-008     | Communication policies and validation | In progress | Pending  |
 | SWARM-009     | Durable execution engine              | Pending     | Pending  |
 | SWARM-010     | Agent messaging and collaboration     | Pending     | Pending  |
 | SWARM-011     | Runtime adapter framework             | Pending     | Pending  |
@@ -48,37 +49,39 @@ Implemented: **7/20**. Independently accepted: **7/20**. Completion: **35%**.
 
 ## Current handoff
 
-- Active SWARM-007; branch `feat/swarm-007-dataflow`.
-- SWARM-001–006 mergedPRs#2–#7. PR#7 merge284d84eb810a02c6131aebd992fbe5235212efe6,
-  bothCIruns passed; mergedbranchdeleted. Baseline171unit/14browser/types/lint/buildpass.
-- Savedplan `docs/plans/SWARM-007-plan.md` plus originalspec007.
-- Metadata owns domaincompatibility/cycles/validationMode +sharedvalidation;
-  backend owns enginepureoperators/join; frontend ownsconnectioncanvas/inspector;
-  lead ownsdeclarative/control/port/policyeditors,packages,E2E,docs/review/GitHub.
-- DataConnection.validationMode static|dynamic defaultstatic. Unknownidentity
-  requiresdynamicchoice; explicitmappingunknownwarning, knownincompatiblerejected.
-- Routerfirstmatchfallback; joinboundrun/node/correlation state with injectedtime.
-- Existingfinitepolicydefaults already boundcycles; noDAGrestriction or false
-  runtime-successproof. Fullscheduler009 andpermissions008 remainlater.
-- Newroot UI files isolatedfromfrontendownership; frontendimports rootControlEditor
-  andConditionEditor/MappingEditor/SwarmPolicyEditor onceavailable.
-- Lead exclusively runs browsers/sharedbuilds; do notbuildduringbrowserwatcher.
-- Final007verification222unit/30files14.27s;15browser54.6s; exact-source
-  stricttypes/lint/productionbuildpass. Vitest4workers boundsCPU withassertions
-  andCLI5sectimeoutunchanged; finalisolatedsuitepasses.
-- PR#8 https://github.com/ops-stevend/agent-studio/pull/8 ; checkpointb79f48b pushed.
-  InitialCIcaughtzeroheightSVGselector inbrowser test; correctedtoactualvisible
-  labelbackground. NewnativeDataEdge labelcoordinates solvevisualoverlap/hiding.
-- Independentreview ACCEPTED: docs/reviews/SWARM-007-review.md, completionreport
-  docs/reviews/SWARM-007-completion.md; correctedGitHubCI/pushstillrequired.
-- Screenshotdocs/reviews/assets/swarm-007-typed-feedback.png visuallyverified,
-  browserasserts2visible/inviewport/nonoverlappinglabels. ActualSQLite restart
-  testchecksfulltypededgeconfiguration.
-- RawpayloadownProperties+losslessJSONfix implemented/regressiontested. Ajvunsupported
-  named__proto__schema-mapentriesexplicitlyrejected; payloadownkeysretained.
-- All7control/policy/declarationeditors andpureoperatorsdone; no scheduler/provider
-  executionclaim. Fullcommunicationauthorization/graphvalidator arrive008.
-- Next commit/pushfinalevidence, requireCI, merge/cleanup then008.
+- Active SWARM-008; branch `feat/swarm-008-communication`.
+- SWARM-001–007 mergedPRs#2–#8. PR#8merge600013a9509a24f1142f7cf465919cc4ea914b4e,
+  bothCIruns passed; localmain/origin-main synchronized, mergedbranchdeleted.
+- Baseline222unit/30files14.27s,15browser54.6s, finaltypes/lint/buildpass.
+- Plan `docs/plans/SWARM-008-plan.md`; originalspec008 remains authoritative.
+- Fresh agents with focused repo references: policy_design owns sharedvalidator+
+  servercatalog/API/tests; communication_design owns enginepolicy/tests;
+  communication_ui owns helpers/matrix/editor/peragentinspector/tests.
+- Lead owns Studio/CanvasNode/InstanceInspector graphmodes/handles anddiagnosticfocus,
+  fullintegration/browser/docs/independentreview/GitHub. Avoidfileclashes.
+- CanonicalcommunicationChannels store; missing/disabled=deny, explicitconversation
+  grants only, controlsnotendpoints. Dataedgesnevergrantmessages.
+- Enginepolicy pureeffects only: trustedclock/usage/sessionroster/pinnedchannels/
+  exactoperationapproval separatefromcandidate modeldata; durability009/010/016.
+- Serverpasses authoritativecatalog; customregisteredmetadata publishable but
+  executionunavailable. Requiredtypedinputs cannotbesatisfiedbychatpermissions.
+- Newdiagnostics channelId/portId/bindingId/nodeIds/connectionIds pluscurrentfields.
+- UIhelper contracts makeCommunicationChannel(value,senderId,recipientId),
+  setDirectionalPermission(value,senderId,recipientId,enabled),
+  communicationParticipants(value,agents); components{store,agents,readOnly,
+  onSelectChannel?}; peragent addsinstanceId; channel editor{store,channel,readOnly}.
+- Rootexclusivelyruns sharedbuilds/browser; neverbuildduringbrowserwatcher.
+- Integratedmatrix/editor/peragentpermissions plusData/Communication/Combinedmodes,
+  directedagent-onlyhandles, policyopenerandentitydiagnosticfocus.
+- Initialfullverification257unit/33files18.98s, fulltypespass; lintpass.
+  Focusedcommunicationbrowser2/2passes19.6s; finalfullbrowser/buildpending.
+- Independentreview R1unreachableEnd/outputcompletionandR2bindingfocusconfirmed,
+  fixedwithshared/server/helperregressions; finalreviewpendinggates.
+- Serverdiagnostics boundtoexacteditorvalue todiscardstalereplies/repairerrors;
+  newbrowsercasevalidates,focuses,repairs,publishesandchecksnoresurrectederrors.
+- Alltypedinputs inexistingpublished-browserfixturesnowhaveexplicitvalidseeds;
+  do notweakennewvalidatorforoldincompletefixtures.
+- Next finalverification/browserartifacts,checkpointpush,review/CI/merge, then009.
 
 ## Local tooling and authorization
 

@@ -49,8 +49,9 @@ permissions. Imported connections can be inspected and removed in this milestone
 their presence does not authorize communication or tools. SWARM-007 now authors
 data connections and all control configurations; no execution action, scheduler,
 provider call, or human-approval decision is supplied by the canvas. Pure operators
-are tested independently of scheduling. Full graph/communication-policy enforcement
-remains SWARM-008 and execution enforcement begins in SWARM-009.
+are tested independently of scheduling. SWARM-008 adds authoritative graph/design
+validation and pure communication-policy evaluation; execution enforcement begins
+in SWARM-009 and durable messaging follows in SWARM-010.
 
 Autosave conflicts pause further writes and retain local edits. Reloading is an
 explicit choice that discards the unsaved graph; users can export local JSON first.
@@ -76,6 +77,63 @@ schema-bearing maps are explicitly rejected because the compiler cannot reliably
 preserve their meaning. This restriction applies to schema declarations, not
 ordinary payload keys, which remain preserved and can be validated through
 pattern/additional-properties schemas.
+
+## Communication policy and design validation
+
+SWARM-008 evaluates conversational permission independently of data delivery in
+`packages/engine/src/communication-policy.ts`. Missing grants deny permission;
+grants are directional, disabled grants deny, and duplicate directional grants
+are rejected rather than merged. Typed data connections never grant arbitrary
+conversation. Incoming payloads remain untrusted data and cannot change policy,
+authenticated identity, usage, or approval resolution.
+
+The engine caller must resolve channels from the immutable swarm version pinned
+by the run. It supplies authenticated sender identity, the authoritative current
+session roster, injected time, scoped usage, and any approval-service result as
+trusted context. Neither a TypeScript type nor a structurally valid JSON object
+establishes authentication. Never construct this context or its policy fields
+from model output, received messages, imported policy claims, or frontend state.
+The evaluator checks exact run/node/session identities against that context and
+rejects cross-run communication, sender impersonation, and stale recipient
+sessions. This helper authorizes agent-to-agent proposals only; human and system
+message senders require separately authenticated service paths in future work.
+
+A proposed envelope must be pending and unprocessed. The channel limits allowed
+message types, the complete normalized envelope serialized as compact UTF-8 JSON,
+and optional payload-schema validation against the actual bounded payload.
+Candidate envelopes also have a 1 MiB JSON resource cap. Own payload keys remain
+preserved; payload validation does not coerce or strip data. Cumulative count and
+sliding-window rate checks use trusted accepted/reserved usage scoped to the run
+and channel, including sends from replaced sessions. Malformed snapshots and
+future timestamps fail closed. Snapshot completeness remains a caller obligation.
+
+Approval is never an untrusted Boolean. An `always` channel requires approval;
+a `policy` channel requires explicit trusted resolution and denies unresolved
+policy. The approval snapshot must be approved, unexpired, and unconsumed, and
+must match the entire operation: immutable swarm reference, full normalized
+channel policy, and full normalized message. Structural comparison preserves own
+JSON keys and ignores object-key order. A changed payload, recipient, session,
+correlation, policy, or version cannot reuse the reviewed operation. Approval
+snapshots come from the trusted approval service; this pure evaluator does not
+authenticate a human decision or make the snapshot durable.
+
+Authorized results return the exact validated operation and proposed acceptance,
+approval-consumption, and recipient-activation effects. They do not deliver a
+message, activate an agent, reserve usage, or consume approval. SWARM-009/010/016
+must recheck authoritative state and atomically reserve usage, consume the exact
+approval where required, and persist the message and scheduling decisions before
+delivery. Reusing snapshots without that transaction permits replay or concurrent
+limit overruns; pure policy tests do not establish durable replay prevention.
+
+The server recomputes graph/design diagnostics using stored exact agent versions
+and registered capability metadata. Client diagnostics or edited frontend state
+do not authorize publication. Missing references, unsupported grants, invalid
+configuration, unresolved required inputs, and invalid communication/activation
+structure block publication. Registered metadata with unavailable execution can
+remain a design warning: publishing a valid definition is not execution readiness
+or a grant to invoke a provider/tool. Before enqueueing a future run, the execution
+service must revalidate the pinned graph, actual inputs, available executors,
+credentials, grants, budgets, and approvals. SWARM-008 exposes no run-start path.
 
 Schema regular expressions still execute synchronously. Bounds and conservative
 compatibility are not CPU isolation for hostile regexes; that limitation remains

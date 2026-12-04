@@ -10,6 +10,7 @@ import {
   Background,
   Controls,
   MiniMap,
+  MarkerType,
   useReactFlow,
   type Edge,
   type NodeChangeset,
@@ -35,7 +36,11 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { analyzeDataCycles, type PublishedAgentDefinition } from '@swarm-studio/domain';
+import {
+  analyzeDataCycles,
+  type PublishedAgentDefinition,
+  type SwarmDefinition,
+} from '@swarm-studio/domain';
 import {
   validateSwarmDesign,
   SwarmEditorResponseSchema,
@@ -43,6 +48,7 @@ import {
   type SwarmDiagnostic,
 } from '@swarm-studio/shared/swarm-api';
 import { AgentResourceSchema } from '@swarm-studio/shared/agent-api';
+import { useCatalog } from '../agents/api.js';
 import { Button, ConfirmDialog, Input } from '../../components/ui/index.js';
 import { ApiError, apiRequest } from '../../lib/api.js';
 import { useEditorStore } from '../../stores/editor.js';
@@ -63,6 +69,14 @@ import { CanvasNode, type CanvasFlowNode } from './components/CanvasNode.js';
 import { InstanceInspector } from './components/InstanceInspector.js';
 import { MappedConnectionDialog } from './components/ConnectionEditor.js';
 import { SwarmPolicyEditor } from './components/SwarmPolicyEditor.js';
+import { CommunicationMatrix } from './components/CommunicationMatrix.js';
+import { setDirectionalPermission } from './communication.js';
+import {
+  isCommunicationConnection,
+  communicationConnectionProblem,
+  diagnosticSelection,
+  type GraphMode,
+} from './graph-view.js';
 import {
   assessConnection,
   makeDataConnection,
@@ -166,12 +180,24 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
     Boolean(state.clipboard?.agentNodes.length || state.clipboard?.controlNodes.length),
   );
   const [agents, setAgents] = useState<PublishedAgentDefinition[]>(initial.agents);
+  const catalog = useCatalog();
   const [search, setSearch] = useState('');
   const [agentCursor, setAgentCursor] = useState('');
   const library = usePublishedAgents(search, agentCursor);
   const [status, setStatus] = useState<SaveStatus>('saved');
   const [error, setError] = useState('');
-  const [serverDiagnostics, setServerDiagnostics] = useState<SwarmDiagnostic[]>([]);
+  const [serverValidation, setServerValidation] = useState<{
+    value: SwarmDefinition | null;
+    items: SwarmDiagnostic[];
+  }>({ value: null, items: [] });
+  const serverDiagnostics = serverValidation.value === value ? serverValidation.items : [];
+  const setServerDiagnostics = useCallback(
+    (items: SwarmDiagnostic[], expectedValue = store.getState().value) => {
+      if (expectedValue === store.getState().value)
+        setServerValidation({ value: expectedValue, items });
+    },
+    [store],
+  );
   const [working, setWorking] = useState(false);
   const [reload, setReload] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState<string>();
@@ -179,6 +205,8 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
   const [mappedOpen, setMappedOpen] = useState(false);
   const [pendingConnection, setPendingConnection] = useState<ConnectionEndpoints>();
   const [policyOpen, setPolicyOpen] = useState(false);
+  const [matrixOpen, setMatrixOpen] = useState(false);
+  const [graphMode, setGraphMode] = useState<GraphMode>('data');
   const [selectionNotice, setSelectionNotice] = useState('');
   const layout = useEditorStore();
   const [snap, setSnap] = useState(true);
@@ -188,7 +216,10 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
   const queue = useRef<AutosaveQueue | null>(null);
   const readOnly = value.state === 'published' || Boolean(initial.resource.archivedAt);
   const dirty = generation !== savedGeneration;
-  const diagnostics = useMemo(() => validateSwarmDesign(value, agents), [value, agents]);
+  const diagnostics = useMemo(
+    () => validateSwarmDesign(value, agents, catalog.data ? { catalog: catalog.data } : undefined),
+    [value, agents, catalog.data],
+  );
   const registerAgent = useCallback(
     (agent: PublishedAgentDefinition) =>
       setAgents((current) =>
@@ -212,7 +243,6 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
               : cause.message,
           );
         else if (next === 'saved') setError('');
-        if (cause instanceof ApiError) setServerDiagnostics(cause.diagnostics);
       },
     );
     queue.current = autosave;
@@ -367,7 +397,9 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
             kind: 'agent',
             inputs: agent?.inputPorts ?? [],
             outputs: agent?.outputPorts ?? [],
-            connectable: !readOnly && !working,
+            connectable: !readOnly && !working && graphMode !== 'communication',
+            communicationVisible: graphMode !== 'data',
+            communicationConnectable: !readOnly && !working && graphMode !== 'data',
             valid:
               Boolean(agent) &&
               !diagnostics.some((issue) => issue.severity === 'error' && issue.nodeId === node.id),
@@ -387,18 +419,25 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
           kind: node.kind,
           inputs: node.inputPorts,
           outputs: node.outputPorts,
-          connectable: !readOnly && !working,
+          connectable: !readOnly && !working && graphMode !== 'communication',
+          communicationVisible: false,
+          communicationConnectable: false,
           valid: !diagnostics.some(
             (issue) => issue.severity === 'error' && issue.nodeId === node.id,
           ),
         },
       })),
     ],
-    [value, agents, selected, diagnostics, readOnly, working],
+    [value, agents, selected, diagnostics, readOnly, working, graphMode],
   );
   const feedbackIds = useMemo(() => new Set(analyzeDataCycles(value).feedbackEdgeIds), [value]);
   const isValidConnection: IsValidConnection<Edge> = (candidate) => {
     if (readOnly || store.getState().locked) return false;
+    if (isCommunicationConnection(candidate))
+      return (
+        graphMode !== 'data' && !communicationConnectionProblem(store.getState().value, candidate)
+      );
+    if (graphMode === 'communication') return false;
     const assessment = assessConnection(store.getState().value, agents, {
       source: candidate.source,
       target: candidate.target,
@@ -409,6 +448,31 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
   };
   function connect(candidate: Connection) {
     if (readOnly || store.getState().locked) return;
+    if (isCommunicationConnection(candidate)) {
+      const problem =
+        graphMode === 'data'
+          ? 'Switch to Communication or Combined mode to grant permission.'
+          : communicationConnectionProblem(store.getState().value, candidate);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+      store
+        .getState()
+        .edit((current) =>
+          setDirectionalPermission(current, candidate.source, candidate.target, true),
+        );
+      const channel = store
+        .getState()
+        .value.communicationChannels.find(
+          (item) => item.senderId === candidate.source && item.recipientId === candidate.target,
+        );
+      if (channel) store.getState().select([], channel.id);
+      setInspectorOpen(true);
+      setError('');
+      return;
+    }
+    if (graphMode === 'communication') return;
     const assessment = assessConnection(store.getState().value, agents, candidate);
     if (assessment.status === 'compatible') {
       const edge = makeDataConnection(candidate);
@@ -428,44 +492,60 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
   );
   const edges = useMemo<Edge[]>(
     () => [
-      ...value.dataConnections.map((edge) => ({
-        id: edge.id,
-        source: edge.source.nodeId,
-        target: edge.target.nodeId,
-        sourceHandle: edge.source.portId,
-        targetHandle: edge.target.portId,
-        label: connectionLabel(edge, feedbackIds.has(edge.id)),
-        className: [
-          feedbackIds.has(edge.id) ? 'studio-feedback-edge' : '',
-          edge.condition ? 'studio-conditional-edge' : '',
-        ]
-          .filter(Boolean)
-          .join(' '),
-        type: 'data',
-        selected: selectedEdge === edge.id,
-        style: {
-          stroke: !edge.enabled
-            ? 'var(--faint)'
-            : feedbackIds.has(edge.id)
-              ? 'var(--feedback)'
-              : 'var(--accent)',
-          strokeDasharray: !edge.enabled ? '3 5' : feedbackIds.has(edge.id) ? '8 4' : undefined,
-        },
-        data: { kind: 'data', labelOffset: labelOffsets.get(edge.id) ?? 0 },
-      })),
-      ...value.communicationChannels.map((edge) => ({
-        id: edge.id,
-        source: edge.senderId,
-        target: edge.recipientId,
-        sourceHandle: conversationHandles.output,
-        targetHandle: conversationHandles.input,
-        label: 'Conversation permission',
-        selected: selectedEdge === edge.id,
-        style: { stroke: 'var(--green)', strokeDasharray: '5 5' },
-        data: { kind: 'conversation' },
-      })),
+      ...value.dataConnections
+        .filter(() => graphMode !== 'communication')
+        .map((edge) => ({
+          id: edge.id,
+          source: edge.source.nodeId,
+          target: edge.target.nodeId,
+          sourceHandle: edge.source.portId,
+          targetHandle: edge.target.portId,
+          label: connectionLabel(edge, feedbackIds.has(edge.id)),
+          className: [
+            feedbackIds.has(edge.id) ? 'studio-feedback-edge' : '',
+            edge.condition ? 'studio-conditional-edge' : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+          type: 'data',
+          selected: selectedEdge === edge.id,
+          style: {
+            stroke: !edge.enabled
+              ? 'var(--faint)'
+              : feedbackIds.has(edge.id)
+                ? 'var(--feedback)'
+                : 'var(--accent)',
+            strokeDasharray: !edge.enabled ? '3 5' : feedbackIds.has(edge.id) ? '8 4' : undefined,
+          },
+          data: { kind: 'data', labelOffset: labelOffsets.get(edge.id) ?? 0 },
+        })),
+      ...value.communicationChannels
+        .filter(() => graphMode !== 'data')
+        .map((edge) => ({
+          id: edge.id,
+          source: edge.senderId,
+          target: edge.recipientId,
+          sourceHandle: conversationHandles.output,
+          targetHandle: conversationHandles.input,
+          label: edge.enabled ? 'Conversation permission' : 'Conversation disabled',
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            color: edge.enabled ? 'var(--green)' : 'var(--faint)',
+          },
+          className: 'studio-communication-edge',
+          selected: selectedEdge === edge.id,
+          style: { stroke: edge.enabled ? 'var(--green)' : 'var(--faint)', strokeDasharray: '5 5' },
+          data: { kind: 'conversation' },
+        })),
     ],
-    [value.dataConnections, value.communicationChannels, selectedEdge, feedbackIds, labelOffsets],
+    [
+      value.dataConnections,
+      value.communicationChannels,
+      selectedEdge,
+      feedbackIds,
+      labelOffsets,
+      graphMode,
+    ],
   );
   function onNodesChange(changes: NodeChangeset<CanvasFlowNode>) {
     const state = store.getState();
@@ -826,9 +906,31 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
           }}
         >
           <div className="studio-canvas-tools">
+            <label className="studio-mode-select">
+              Graph mode
+              <select
+                className="ui-input"
+                aria-label="Graph mode"
+                value={graphMode}
+                onChange={(event) => {
+                  setGraphMode(event.target.value as GraphMode);
+                  store.getState().select([]);
+                }}
+              >
+                <option value="data">Data flow</option>
+                <option value="communication">Communication</option>
+                <option value="combined">Combined</option>
+              </select>
+            </label>
+            <Button variant="secondary" onClick={() => setMatrixOpen(true)}>
+              Permissions
+            </Button>
+            <Button variant="secondary" onClick={() => setPolicyOpen(true)}>
+              Swarm policy
+            </Button>
             <Button
               variant="secondary"
-              disabled={readOnly || working}
+              disabled={readOnly || working || graphMode === 'communication'}
               onClick={() => {
                 setPendingConnection(undefined);
                 setMappedOpen(true);
@@ -935,7 +1037,7 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
               )
                 return;
               const startsAtOutput = connectionState.fromHandle.type === 'source';
-              const assessment = assessConnection(store.getState().value, agents, {
+              const attempted = {
                 source: startsAtOutput ? connectionState.fromNode.id : connectionState.toNode.id,
                 target: startsAtOutput ? connectionState.toNode.id : connectionState.fromNode.id,
                 sourceHandle:
@@ -944,7 +1046,15 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
                 targetHandle:
                   (startsAtOutput ? connectionState.toHandle.id : connectionState.fromHandle.id) ??
                   null,
-              });
+              };
+              if (isCommunicationConnection(attempted)) {
+                setError(
+                  communicationConnectionProblem(store.getState().value, attempted) ??
+                    'Communication is not editable in this graph mode.',
+                );
+                return;
+              }
+              const assessment = assessConnection(store.getState().value, agents, attempted);
               setError(
                 `${assessment.message}${assessment.status === 'incompatible' ? ' Use Mapped connection to configure a transformation.' : ''}`,
               );
@@ -1058,10 +1168,11 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
             variant="ghost"
             disabled={working}
             onClick={() => {
+              const expectedValue = store.getState().value;
               setWorking(true);
               void studioApi
-                .validate(store.getState().value)
-                .then((result) => setServerDiagnostics(result.diagnostics))
+                .validate(expectedValue)
+                .then((result) => setServerDiagnostics(result.diagnostics, expectedValue))
                 .catch((cause: unknown) =>
                   setError(cause instanceof Error ? cause.message : 'Validation failed.'),
                 )
@@ -1082,11 +1193,16 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
             key={index}
             className={`studio-validation-item ${issue.severity}`}
             onClick={() => {
-              if (issue.nodeId) {
-                store.getState().select([issue.nodeId]);
-                setInspectorOpen(true);
-                void flow.fitView({ nodes: [{ id: issue.nodeId }], maxZoom: 1, duration: 150 });
-              } else if (issue.connectionId) store.getState().select([], issue.connectionId);
+              const target = diagnosticSelection(store.getState().value, issue);
+              setGraphMode('combined');
+              store.getState().select(target.edge ? [] : target.nodes, target.edge);
+              setInspectorOpen(true);
+              if (target.nodes.length)
+                void flow.fitView({
+                  nodes: target.nodes.map((id) => ({ id })),
+                  maxZoom: 1,
+                  duration: 150,
+                });
             }}
           >
             <span>{issue.severity}</span>
@@ -1111,6 +1227,32 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
           initialEndpoints={pendingConnection}
         />
       )}
+      <Dialog.Root open={matrixOpen} onOpenChange={setMatrixOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="ui-dialog-overlay" />
+          <Dialog.Content className="ui-dialog studio-permissions-dialog">
+            <Dialog.Title>Communication permissions</Dialog.Title>
+            <Dialog.Description>
+              Rows send to columns. Missing and disabled channels deny messages. Data connections do
+              not grant conversation permission.
+            </Dialog.Description>
+            <CommunicationMatrix
+              store={store}
+              agents={agents}
+              readOnly={readOnly || working}
+              onSelectChannel={(id) => {
+                store.getState().select([], id);
+                setGraphMode('communication');
+                setInspectorOpen(true);
+                setMatrixOpen(false);
+              }}
+            />
+            <Dialog.Close asChild>
+              <Button variant="secondary">Close permissions</Button>
+            </Dialog.Close>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <Dialog.Root open={policyOpen} onOpenChange={setPolicyOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="ui-dialog-overlay" />

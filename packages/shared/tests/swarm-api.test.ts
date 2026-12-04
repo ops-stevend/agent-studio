@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { createDefaultRuntimeCatalog } from '@swarm-studio/runtimes';
+import { type AgentCatalog } from '../src/agent-api.js';
 import {
   DraftSwarmDefinitionSchema,
   SwarmDefinitionSchema,
   DataConnectionSchema,
+  CommunicationChannelSchema,
 } from '@swarm-studio/domain';
-import { makeAgent, makeSwarm } from '../../domain/tests/fixtures.js';
+import { makeAgent as makeBaseAgent, makeSwarm } from '../../domain/tests/fixtures.js';
 import {
   SwarmEditorResponseSchema,
   CreateSwarmRequestSchema,
@@ -12,6 +15,13 @@ import {
   validateSwarmDesign,
   swarmSchemaDiagnostics,
 } from '../src/swarm-api.js';
+
+// These reusable designs have a real typed input seed; unseeded cases are tested separately.
+function makeAgent(id = 'custom') {
+  const agent = makeBaseAgent(id);
+  agent.inputPorts[0]!.default = 'Seed objective';
+  return agent;
+}
 
 function design() {
   const swarm = makeSwarm();
@@ -245,6 +255,8 @@ describe('swarm editor contracts and design validation', () => {
       'override.limit',
       'override.limit',
       'override.cost_accounting',
+      'input.unresolved',
+      'entry.missing',
     ]);
     node.overrides.inputDefaults = { objective: 'A valid question' };
     node.overrides.limits = { maxTurns: 10, maxTokens: 50, costAccounting: 'required' };
@@ -350,4 +362,362 @@ describe('swarm editor contracts and design validation', () => {
     cyclic.self = cyclic;
     expect(validateSwarmDesign(cyclic, [])[0]?.code).toBe('json.bounds');
   });
+});
+
+const catalog = (): AgentCatalog => ({
+  runtimes: createDefaultRuntimeCatalog(),
+  tools: [],
+  credentialReferences: [],
+  workspaces: [],
+  presets: [],
+});
+describe('authoritative swarm readiness', () => {
+  it('permits registered metadata without claiming execution and rejects unavailable references', () => {
+    const swarm = design();
+    const agent = makeAgent();
+    agent.runtime.runtimeId = 'custom';
+    expect(validateSwarmDesign(swarm, [agent], { catalog: catalog() })).toEqual([
+      expect.objectContaining({
+        code: 'runtime.execution_unavailable',
+        severity: 'warning',
+        nodeId: 'worker',
+      }),
+    ]);
+    agent.runtime.runtimeId = 'unknown';
+    agent.runtime.credentialRef = 'missing-credential';
+    agent.runtime.workspaceId = 'missing-workspace';
+    agent.tools.push({
+      toolId: 'missing-tool',
+      version: '1',
+      resourcePermissions: {},
+      approval: 'never',
+    });
+    const diagnostics = validateSwarmDesign(swarm, [agent], { catalog: catalog() });
+    for (const code of [
+      'runtime.unregistered',
+      'runtime.credential_reference',
+      'runtime.workspace_reference',
+      'tool.unregistered',
+    ])
+      expect(diagnostics).toContainEqual(
+        expect.objectContaining({ code, severity: 'error', nodeId: 'worker' }),
+      );
+  });
+  it('checks required runtime configuration and registered tool permissions', () => {
+    const swarm = design();
+    const agent = makeAgent();
+    agent.runtime.runtimeId = 'custom';
+    const metadata = catalog();
+    metadata.runtimes[0]!.configSchema = { type: 'object', required: ['deployment'] };
+    metadata.tools.push({
+      id: 'tool',
+      version: '1',
+      name: 'Tool',
+      description: '',
+      executionAvailable: false,
+      unavailableReason: 'Metadata only',
+      resourcePermissionsSchema: { type: 'object', required: ['resource'] },
+    });
+    agent.tools.push({ toolId: 'tool', version: '1', approval: 'always', resourcePermissions: {} });
+    expect(validateSwarmDesign(swarm, [agent], { catalog: metadata })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'runtime.config', severity: 'error' }),
+        expect.objectContaining({ code: 'tool.permissions', severity: 'error' }),
+      ]),
+    );
+  });
+  it('never treats manual activation or conversation as a required typed input', () => {
+    const swarm = design();
+    const agent = makeBaseAgent();
+    agent.activation.mode = 'manual';
+    swarm.communicationChannels.push(
+      CommunicationChannelSchema.parse({
+        id: 'self-talk',
+        senderId: 'worker',
+        recipientId: 'worker',
+        allowedMessageTypes: ['conversation'],
+        activatesRecipient: true,
+      }),
+    );
+    expect(validateSwarmDesign(swarm, [agent])).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'input.unresolved',
+          nodeId: 'worker',
+          portId: 'objective',
+        }),
+        expect.objectContaining({
+          code: 'entry.feedback_unseeded',
+          nodeIds: ['worker'],
+          connectionIds: ['self-talk'],
+        }),
+      ]),
+    );
+    agent.inputPorts = [];
+    expect(
+      validateSwarmDesign(swarm, [agent]).filter((entry) => entry.severity === 'error'),
+    ).toEqual([]);
+  });
+  it('rejects unseeded data feedback and accepts defaults or public input seeds', () => {
+    const swarm = design();
+    const agent = makeBaseAgent();
+    swarm.dataConnections.push(
+      DataConnectionSchema.parse({
+        id: 'feedback',
+        source: { nodeId: 'worker', portId: 'result' },
+        target: { nodeId: 'worker', portId: 'objective' },
+      }),
+    );
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'entry.feedback_unseeded', connectionIds: ['feedback'] }),
+    );
+    swarm.agentNodes[0]!.overrides.inputDefaults.objective = 'seed';
+    expect(
+      validateSwarmDesign(swarm, [agent]).filter((entry) => entry.severity === 'error'),
+    ).toEqual([]);
+    swarm.agentNodes[0]!.overrides.inputDefaults = {};
+    swarm.inputs.push({
+      port: agent.inputPorts[0]!,
+      targets: [{ nodeId: 'worker', portId: 'objective' }],
+    });
+    expect(
+      validateSwarmDesign(swarm, [agent]).filter((entry) => entry.severity === 'error'),
+    ).toEqual([]);
+  });
+  it('does not count disabled or incompatible edges as input coverage', () => {
+    const swarm = design();
+    const agent = makeBaseAgent();
+    swarm.dataConnections.push(
+      DataConnectionSchema.parse({
+        id: 'disabled',
+        enabled: false,
+        source: { nodeId: 'worker', portId: 'result' },
+        target: { nodeId: 'worker', portId: 'objective' },
+      }),
+    );
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'input.unresolved' }),
+    );
+    swarm.dataConnections[0]!.enabled = true;
+    agent.outputPorts[0]!.schema = { type: 'number' };
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'input.unresolved' }),
+    );
+  });
+  it('checks public binding contracts and preserves unknown compatibility as a visible warning', () => {
+    const swarm = design();
+    const agent = makeBaseAgent();
+    swarm.inputs.push({
+      port: { ...agent.inputPorts[0]!, schema: { type: 'number' } },
+      targets: [{ nodeId: 'worker', portId: 'objective' }],
+    });
+    swarm.outputs.push({
+      port: { ...agent.outputPorts[0]!, schema: { type: 'number' } },
+      source: { nodeId: 'worker', portId: 'result' },
+    });
+    expect(validateSwarmDesign(swarm, [agent])).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'binding.input_incompatible',
+          bindingId: 'objective',
+          nodeId: 'worker',
+        }),
+        expect.objectContaining({ code: 'binding.output_incompatible', bindingId: 'result' }),
+        expect.objectContaining({ code: 'input.unresolved' }),
+      ]),
+    );
+    swarm.inputs[0]!.port.schema = { type: 'string', pattern: '^a' };
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'binding.input_dynamic', severity: 'warning' }),
+    );
+  });
+  it('requires configured control ports and checks transform mappings', () => {
+    const swarm = design();
+    const agent = makeAgent();
+    swarm.controlNodes.push({
+      id: 'transform',
+      kind: 'transform',
+      name: 'Transform',
+      inputPorts: [agent.inputPorts[0]!],
+      outputPorts: [{ ...agent.outputPorts[0]!, schema: { type: 'number' } }],
+      mapping: { kind: 'identity' },
+    });
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'control.mapping_incompatible', nodeId: 'transform' }),
+    );
+    swarm.controlNodes = [
+      {
+        id: 'end',
+        kind: 'end',
+        name: 'End',
+        outcome: 'completed',
+        inputPorts: [],
+        outputPorts: [],
+      },
+    ];
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'control.inputs_missing', nodeId: 'end' }),
+    );
+  });
+  it('restricts channels to agents and retains identifiers on malformed entity diagnostics', () => {
+    const swarm = design();
+    const agent = makeAgent();
+    swarm.controlNodes.push({
+      id: 'end',
+      kind: 'end',
+      name: 'End',
+      outcome: 'completed',
+      inputPorts: [agent.inputPorts[0]!],
+      outputPorts: [],
+    });
+    swarm.communicationChannels.push(
+      CommunicationChannelSchema.parse({
+        id: 'to-control',
+        senderId: 'worker',
+        recipientId: 'end',
+        allowedMessageTypes: ['conversation'],
+      }),
+    );
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({
+        code: 'communication.node_missing',
+        channelId: 'to-control',
+        nodeId: 'end',
+      }),
+    );
+    expect(
+      validateSwarmDesign(
+        {
+          ...swarm,
+          communicationChannels: [{ ...swarm.communicationChannels[0]!, maxMessageBytes: 0 }],
+        },
+        [agent],
+      ),
+    ).toContainEqual(expect.objectContaining({ code: 'swarm.invalid', channelId: 'to-control' }));
+  });
+  it('accepts bounded mixed conversation/data feedback and rejects disconnected unseeded cycles', () => {
+    const swarm = design();
+    const agent = makeBaseAgent();
+    swarm.agentNodes[0]!.overrides.inputDefaults.objective = 'seed';
+    swarm.agentNodes.push({
+      ...swarm.agentNodes[0]!,
+      id: 'second',
+      overrides: { inputDefaults: {} },
+    });
+    swarm.canvas.nodes.second = { x: 100, y: 100 };
+    swarm.dataConnections.push(
+      DataConnectionSchema.parse({
+        id: 'delivery',
+        source: { nodeId: 'worker', portId: 'result' },
+        target: { nodeId: 'second', portId: 'objective' },
+      }),
+    );
+    swarm.communicationChannels.push(
+      CommunicationChannelSchema.parse({
+        id: 'response',
+        senderId: 'second',
+        recipientId: 'worker',
+        allowedMessageTypes: ['task_result'],
+        activatesRecipient: true,
+      }),
+    );
+    expect(validateSwarmDesign(swarm, [agent])).toEqual([
+      expect.objectContaining({
+        code: 'communication.feedback_bounded',
+        severity: 'warning',
+        nodeIds: ['worker', 'second'],
+      }),
+    ]);
+    swarm.dataConnections[0]!.source.nodeId = 'second';
+    swarm.communicationChannels = [];
+    expect(validateSwarmDesign(swarm, [agent])).toContainEqual(
+      expect.objectContaining({ code: 'entry.feedback_unseeded', nodeId: 'second' }),
+    );
+  });
+});
+
+describe('completion activation reachability', () => {
+  for (const completion of ['end_node', 'outputs_ready'] as const) {
+    it(`rejects ${completion} satisfied only by an inactive message agent and accepts an activating grant`, () => {
+      const starter = makeBaseAgent('starter');
+      starter.inputPorts = [];
+      starter.activation.mode = 'manual';
+      const blocked = makeBaseAgent('blocked');
+      blocked.inputPorts = [];
+      blocked.activation.mode = 'message';
+      const swarm = SwarmDefinitionSchema.parse({
+        ...design(),
+        agentNodes: [starter, blocked].map((agent) => ({
+          kind: 'agent',
+          id: agent.id,
+          definition: { definitionId: agent.id, versionId: agent.versionId },
+        })),
+        controlNodes:
+          completion === 'end_node'
+            ? [
+                {
+                  id: 'end',
+                  kind: 'end',
+                  name: 'End',
+                  outcome: 'completed',
+                  inputPorts: [
+                    { id: 'input', name: 'Input', direction: 'input', schema: { type: 'string' } },
+                  ],
+                },
+              ]
+            : [],
+        dataConnections:
+          completion === 'end_node'
+            ? [
+                {
+                  id: 'finish',
+                  source: { nodeId: 'blocked', portId: 'result' },
+                  target: { nodeId: 'end', portId: 'input' },
+                },
+              ]
+            : [],
+        outputs:
+          completion === 'outputs_ready'
+            ? [{ port: blocked.outputPorts[0], source: { nodeId: 'blocked', portId: 'result' } }]
+            : [],
+        executionPolicy: { completion },
+        canvas: {
+          nodes: {
+            starter: { x: 0, y: 0 },
+            blocked: { x: 100, y: 0 },
+            ...(completion === 'end_node' ? { end: { x: 200, y: 0 } } : {}),
+          },
+        },
+      });
+      expect(validateSwarmDesign(swarm, [starter, blocked])).toContainEqual(
+        expect.objectContaining({
+          code:
+            completion === 'end_node' ? 'completion.end_inactive' : 'completion.output_inactive',
+          severity: 'error',
+          nodeId: completion === 'end_node' ? 'end' : 'blocked',
+        }),
+      );
+      swarm.communicationChannels.push(
+        CommunicationChannelSchema.parse({
+          id: 'start-message',
+          senderId: 'starter',
+          recipientId: 'blocked',
+          allowedMessageTypes: ['task_assignment'],
+          activatesRecipient: true,
+        }),
+      );
+      expect(
+        validateSwarmDesign(swarm, [starter, blocked]).filter(
+          (diagnostic) => diagnostic.severity === 'error',
+        ),
+      ).toEqual([]);
+      swarm.communicationChannels[0]!.enabled = false;
+      expect(validateSwarmDesign(swarm, [starter, blocked])).toContainEqual(
+        expect.objectContaining({
+          code:
+            completion === 'end_node' ? 'completion.end_inactive' : 'completion.output_inactive',
+        }),
+      );
+    });
+  }
 });

@@ -30,6 +30,9 @@ import {
   type SwarmDiagnostic,
 } from '@swarm-studio/shared/swarm-api';
 
+import { buildAgentCatalog } from './agent-catalog.js';
+import type { AgentCatalog } from '@swarm-studio/shared/agent-api';
+
 const pageQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: IdSchema.optional(),
@@ -83,6 +86,7 @@ function freshDraft(source: SwarmDefinition): SwarmDefinition {
 export async function registerSwarmApi(
   app: FastifyInstance<Server, IncomingMessage, ServerResponse, Logger>,
   database?: DatabaseContext,
+  catalogOverrides?: Partial<AgentCatalog>,
 ) {
   await app.register(async (routes) => {
     routes.addHook('onRequest', async (_request, reply) => {
@@ -137,7 +141,8 @@ export async function registerSwarmApi(
       try {
         return parseEntity('swarm_definition', value);
       } catch (error) {
-        if (error instanceof z.ZodError) throw error;
+        if (error instanceof z.ZodError)
+          throw new InvalidSwarmError(swarmSchemaDiagnostics(error, value));
         throw new InvalidSwarmError();
       }
     }
@@ -159,7 +164,12 @@ export async function registerSwarmApi(
           if (!(error instanceof NotFoundError)) throw error;
         }
       }
-      return { agents, diagnostics: validateSwarmDesign(value, agents) };
+      return {
+        agents,
+        diagnostics: validateSwarmDesign(value, agents, {
+          catalog: buildAgentCatalog(database!, catalogOverrides),
+        }),
+      };
     }
     function resource(id: string, includeArchived = false) {
       return repo().getSwarmRecord(id, includeArchived);

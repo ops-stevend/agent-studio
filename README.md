@@ -4,7 +4,8 @@ A local-first platform for creating custom AI agents, assembling visual swarms,
 and executing and monitoring their work through managed runtimes.
 
 **Current scope:** SWARM-001–007 foundation, domain contracts, persistence, application shell,
-custom Agent Builder and Library, and Visual Swarm Studio.
+custom Agent Builder and Library, and Visual Swarm Studio. SWARM-008 communication
+policies and authoritative graph validation are in progress.
 The frontend shows real persisted dashboard counts and local API status. Agent/swarm schemas, lifecycle validation,
 serialization, and immutable snapshots are available in `packages/domain`.
 Agent/swarm definitions and execution records persist in local SQLite through
@@ -28,11 +29,23 @@ and independent acceptance are tracked in
 [implementation status](docs/IMPLEMENTATION_STATUS.md). See the
 [Swarm Studio guide](docs/SWARM_STUDIO.md) for current controls and limits.
 
+SWARM-008 adds Data, Communication, and Combined graph views, a directional
+permission matrix, channel inspectors, and diagnostics that focus affected graph
+entities. The graph and matrix edit the same persisted channels independently of
+typed data connections. Backend validation resolves pinned agent versions and
+server-owned configuration metadata before publication. Semantic errors remain
+editable in drafts; invalid graphs cannot publish. Feedback needs valid typed
+input seeds and finite bounds, and selected completion destinations must be
+reachable through actual activation paths. See the
+[communication policy decision](docs/adr/0008-communication-policy.md).
+
 Runtime and tool catalogs currently describe configuration only: the default
 runtime profile is **Custom configuration**, the tool catalog is empty, and no
-provider executes an agent. Full graph/communication policy validation arrives in
-SWARM-008 and the execution engine in SWARM-009. Deterministic data-flow helpers
-are available for testing; they do not schedule or execute a swarm.
+provider executes an agent. Registered metadata can publish with execution-unavailable
+warnings; unknown runtime/tool/workspace/credential references block swarm publication.
+The execution engine and its run-entry validation gate arrive in SWARM-009; there
+is no execution endpoint yet. Deterministic data-flow and communication policy
+helpers do not schedule or execute a swarm.
 No credentials are needed. Credential references are metadata; protected secret
 storage is not implemented.
 
@@ -104,8 +117,8 @@ There are no live AI runtime or provider integration tests.
 - `packages/domain`: validated definitions, execution records, and serialization.
 - `packages/database`: SQLite repositories, immutable versions, and migrations.
 - `packages/runtimes` and `packages/tools`: configuration descriptors; execution is future work.
-- `packages/shared`: shared application and agent API contracts.
-- `packages/engine`: boundary for the future deterministic execution engine.
+- `packages/shared`: application, agent/swarm API contracts, and graph validation.
+- `packages/engine`: pure data-flow and communication policy helpers; scheduling is future work.
 - `tests/e2e`: Playwright browser coverage.
 - `.github/workflows/ci.yml`: install, lint, types, unit tests, build, browser tests.
 

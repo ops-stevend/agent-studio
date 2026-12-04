@@ -165,8 +165,8 @@ submitted design against its stored published agents. Drafts can retain unresolv
 references and other semantic errors for repair. Publication requires no current
 design errors; missing saved positions are warnings.
 
-These checks do not establish execution readiness. Full graph/communication policy
-validation arrives in SWARM-008 and the execution engine in SWARM-009. No runtime, tool, conversation, or control executor
+These checks validate design and communication policy; they do not establish
+execution readiness. Durable execution arrives in SWARM-009. No runtime, tool, conversation, or control executor
 is invoked by save, validation, or publication.
 
 ## JSON contract limits
@@ -212,3 +212,30 @@ never substitutes a newer reusable-agent version for a missing pin.
 Save and wait for **Saved locally** before browser back/forward or command-palette
 navigation. Those paths bypass the ordinary-link unsaved-change confirmation;
 closing or reloading uses the browser warning.
+
+## Directional communication permissions
+
+Choose **Graph mode** to view Data flow, Communication, or Combined. Typed data
+edges deliver only their declared values; they never grant conversation access.
+Conversation handles appear on agent nodes in Communication/Combined mode.
+Controls cannot be conversation recipients or senders.
+
+Open **Permissions** for the directional matrix: a row sends to a column. An
+unchecked cell denies messages. Checking Lead → Worker does not grant Worker →
+Lead, and new channels initially allow only conversation messages. Re-enabling
+an existing channel retains its prior restrictions.
+
+Choose **Configure** in the matrix, select a conversation edge, or use an agent's
+incoming/outgoing permissions to open the channel editor. Edit its enabled state,
+message types, maximum size/count, optional rate window, approval requirement,
+recipient activation and optional payload schema. Select **Apply communication
+policy** to apply the staged form; invalid text remains visible for correction.
+Disabling retains the configuration; confirmed removal deletes the channel and
+denies that direction. All views share undo, autosave and version history.
+
+Use **Swarm policy** to open the completion, budget and public-interface editor.
+Click a validation diagnostic to select its affected node, edge or public-binding
+endpoints. Required typed inputs need a default, public input or valid enabled data
+connection. Conversation permission cannot fill those typed inputs. Save and repair
+errors before publishing. Registered runtime metadata may be valid while actual
+execution is unavailable; no live messages are delivered by this design editor.
