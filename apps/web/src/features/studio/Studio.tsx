@@ -721,7 +721,16 @@ function StudioEditor({ initial }: { initial: SwarmEditorResponse }) {
               </Button>
             </>
           )}
-          <span className="badge muted-badge">Execution unavailable</span>
+          {value.state === 'published' ? (
+            <Link
+              className="button secondary"
+              to={`/mission-control?swarmId=${encodeURIComponent(value.id)}&versionId=${encodeURIComponent(value.versionId)}`}
+            >
+              Open run launcher
+            </Link>
+          ) : (
+            <span className="badge muted-badge">Publish to execute</span>
+          )}
         </div>
       </div>
       {error && (

@@ -173,7 +173,7 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
                 <Terminal size={14} />
                 Execution console
               </h2>
-              <span className="badge muted-badge">Execution unavailable</span>
+              <span className="badge muted-badge">Demo execution available</span>
               <button
                 className="icon-button"
                 onClick={store.toggleConsole}
@@ -199,7 +199,7 @@ export function ApplicationShell({ children }: { children: ReactNode }) {
                 )}
               </p>
               <p className="console-hint">
-                Run activity will appear here once execution is available.
+                Open Mission Control to start simulated demo runs and inspect persisted activity.
               </p>
             </div>
           </section>

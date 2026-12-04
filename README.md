@@ -39,13 +39,17 @@ input seeds and finite bounds, and selected completion destinations must be
 reachable through actual activation paths. See the
 [communication policy decision](docs/adr/0008-communication-policy.md).
 
-Runtime and tool catalogs currently describe configuration only: the default
-runtime profile is **Custom configuration**, the tool catalog is empty, and no
-provider executes an agent. Registered metadata can publish with execution-unavailable
-warnings; unknown runtime/tool/workspace/credential references block swarm publication.
-The execution engine and its run-entry validation gate arrive in SWARM-009; there
-is no execution endpoint yet. Deterministic data-flow and communication policy
-helpers do not schedule or execute a swarm.
+SWARM-009 durable execution is in implementation and independent review. It adds
+leased SQLite jobs, immutable full execution snapshots, correlated input readiness,
+control handlers, recovery, and a clearly labeled **simulated deterministic demo**
+executor. The basic execution page uses real persisted run state and exposes
+pause/resume/cancel. See [execution guide](docs/EXECUTING_SWARMS.md) and
+[implementation status](docs/IMPLEMENTATION_STATUS.md) for verification and open findings.
+
+The custom runtime profile remains configuration-only; real OpenAI/Codex adapters
+arrive in SWARM-012/013. The tool catalog is empty. Unknown runtime/tool/workspace/
+credential references block swarm publication. Execution also validates actual
+inputs and available executors before creating work.
 No credentials are needed. Credential references are metadata; protected secret
 storage is not implemented.
 

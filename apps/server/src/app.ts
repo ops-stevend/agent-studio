@@ -13,6 +13,8 @@ import { registerShellApi } from './shell-api.js';
 import { registerAgentApi } from './agent-api.js';
 import { registerSwarmApi } from './swarm-api.js';
 import type { AgentCatalog } from '@swarm-studio/shared/agent-api';
+import { ExecutionEngine, DeterministicDemoRuntime } from '@swarm-studio/engine';
+import { registerRunApi } from './run-api.js';
 
 interface AppOptions {
   database?: DatabaseContext;
@@ -20,6 +22,7 @@ interface AppOptions {
   logger?: Logger;
   staticRoot?: string;
   agentCatalog?: Partial<AgentCatalog>;
+  executionWorker?: boolean;
 }
 
 export async function buildApp(options: AppOptions = {}) {
@@ -88,10 +91,49 @@ export async function buildApp(options: AppOptions = {}) {
     return { status: 'ok', service: 'swarm-studio', timestamp: new Date().toISOString() };
   });
 
-  if (options.database) app.addHook('onClose', async () => options.database!.close());
+  const engine = options.database
+    ? new ExecutionEngine(options.database, {
+        executors: [new DeterministicDemoRuntime()],
+        globalConcurrency: config.SWARM_EXECUTION_CONCURRENCY,
+        leaseMs: config.SWARM_EXECUTION_LEASE_MS,
+      })
+    : undefined;
+  let pendingWork: Promise<unknown> | undefined;
+  let worker: ReturnType<typeof setInterval> | undefined;
+  if (engine && (options.executionWorker ?? config.NODE_ENV !== 'test')) {
+    engine.recover();
+    worker = setInterval(() => {
+      // A previous process may have left a lease that was still valid at startup.
+      // Recheck expiry continuously, including while other local work is active.
+      try {
+        engine.recover();
+      } catch {
+        app.log.error('Execution recovery failed; persisted state retained for inspection');
+        return;
+      }
+      if (pendingWork) return;
+      pendingWork = engine
+        .tick()
+        .catch(() => {
+          app.log.error('Execution worker failed; persisted state retained for recovery');
+        })
+        .finally(() => {
+          pendingWork = undefined;
+        });
+    }, 100);
+    worker.unref();
+  }
+  if (options.database)
+    app.addHook('onClose', async () => {
+      if (worker) clearInterval(worker);
+      engine?.stop();
+      await pendingWork;
+      options.database!.close();
+    });
   await registerShellApi(app, options.database);
   await registerAgentApi(app, options.database, options.agentCatalog);
   await registerSwarmApi(app, options.database, options.agentCatalog);
+  await registerRunApi(app, options.database, engine, options.agentCatalog);
 
   if (options.staticRoot) {
     await access(join(options.staticRoot, 'index.html'));

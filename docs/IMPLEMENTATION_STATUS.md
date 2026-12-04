@@ -64,7 +64,17 @@ Implemented: **8/20**. Independently accepted: **8/20**. Completion: **40%**.
   requires transactional usage, exact approval consumption and delivery at runtime.
 - Current catalog is metadata-only. SWARM-009 adds only an explicitly simulated
   deterministic executor; real providers remain SWARM-012/013.
-- Next: agree database/engine interfaces, implement and verify durable execution.
+- Database lease/checkpoint implementation and demo runtime are integrated.
+  Focused new API/database/demo/metadata suites: 22 passing; web build and
+  server/web types pass. Full milestone verification still pending.
+- Engine independent review initially CHANGES REQUIRED: all-terminal completion
+  could ignore an unactivated branch; repeated recovery after reconciliation could
+  attempt an illegal transition. Engine owner remediating with regression probes.
+- API review found startup-only recovery missed leases expiring after restart;
+  periodic recovery added, regression verification pending.
+- New execution guide and ADR0009 document simulated runtime and exact boundaries.
+- Next: finish engine/FIFO/reconciliation remediation, full checks and browser
+  tests, independent acceptance, then checkpoint CI/merge.
 
 ## Local tooling and authorization
 

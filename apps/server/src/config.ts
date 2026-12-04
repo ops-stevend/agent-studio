@@ -10,6 +10,8 @@ const environmentSchema = z.object({
   HOST: z.enum(loopbackHosts).default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   SWARM_DATABASE_PATH: z.string().trim().min(1).default('.swarm/studio.sqlite'),
+  SWARM_EXECUTION_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(4),
+  SWARM_EXECUTION_LEASE_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
   WEB_ORIGIN: z
     .string()
     .default('http://127.0.0.1:5173')
