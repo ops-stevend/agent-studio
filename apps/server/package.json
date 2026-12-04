@@ -21,6 +21,7 @@
     "zod": "4.6.7",
     "@swarm-studio/domain": "workspace:*",
     "@swarm-studio/runtimes": "workspace:*",
-    "@swarm-studio/tools": "workspace:*"
+    "@swarm-studio/tools": "workspace:*",
+    "@swarm-studio/engine": "workspace:*"
   }
 }
