@@ -276,3 +276,74 @@ it('resolves interrupted queue outcomes without allowing completed jobs to reope
   expect(() => queue.commitLease(lease, timestamp, () => {})).toThrow('revoked');
   expect(queue.interruptExpired(later)).toEqual([]);
 });
+
+it('deduplicates reordered Unicode keys without locale collation equivalence', () => {
+  const original = { é: 1, é: 2 };
+  const reordered = { é: 2, é: 1 };
+  const [first, second] = Object.keys(original);
+  expect(first).not.toBe(second);
+  expect(first!.localeCompare(second!)).toBe(0);
+  expect(queue.recordDelivery('run-a', 'unicode', original, timestamp)).toBe(true);
+  expect(queue.recordDelivery('run-a', 'unicode', reordered, timestamp)).toBe(false);
+  const input = {
+    id: 'unicode-job',
+    runId: 'run-a',
+    kind: 'test',
+    idempotencyKey: 'unicode-job',
+    availableAt: timestamp,
+    payload: original,
+  };
+  queue.createJob(input);
+  expect(queue.createJob({ ...input, payload: reordered }).id).toBe('unicode-job');
+  expect(() => queue.recordDelivery('run-a', 'unicode', { é: 2, é: 1 }, timestamp)).toThrow(
+    'different content',
+  );
+});
+
+it('matches published snapshots with reordered Unicode config keys', () => {
+  fixture.definitions.createAgent({
+    id: 'unicode-agent',
+    state: 'draft',
+    name: 'Unicode',
+    systemInstructions: 'Test',
+    runtime: { runtimeId: 'test-only', config: { é: 1, é: 2 } },
+    metadata: { createdAt: timestamp, updatedAt: timestamp },
+  });
+  const agent = fixture.definitions.publishAgent('unicode-agent', 0, 'unicode-agent-v1');
+  fixture.definitions.createSwarm({
+    id: 'unicode-team',
+    state: 'draft',
+    name: 'Unicode team',
+    agentNodes: [
+      {
+        id: 'unicode-node',
+        kind: 'agent',
+        definition: { definitionId: agent.id, versionId: agent.versionId },
+      },
+    ],
+    metadata: { createdAt: timestamp, updatedAt: timestamp },
+  });
+  const swarm = fixture.definitions.publishSwarm('unicode-team', 0, 'unicode-team-v1');
+  fixture.runtime.createRun({
+    ...fixture.run,
+    id: 'unicode-run',
+    swarm: { definitionId: swarm.id, versionId: swarm.versionId },
+    agentVersions: [
+      {
+        nodeId: 'unicode-node',
+        definition: { definitionId: agent.id, versionId: agent.versionId },
+      },
+    ],
+  });
+  const snapshot = createRunSnapshot(swarm, [
+    { ...agent, runtime: { ...agent.runtime, config: { é: 2, é: 1 } } },
+  ]);
+  expect(
+    new ExecutionStore(context).create({
+      runId: 'unicode-run',
+      snapshot,
+      state: {},
+      now: timestamp,
+    }).snapshot.agents[0]!.runtime.config,
+  ).toEqual(agent.runtime.config);
+});

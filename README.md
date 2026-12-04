@@ -3,7 +3,7 @@
 A local-first platform for creating custom AI agents, assembling visual swarms,
 and executing and monitoring their work through managed runtimes.
 
-**Current scope:** SWARM-001–008 foundation, domain contracts, persistence, application shell,
+**Current scope:** SWARM-001–009 foundation, domain contracts, persistence, application shell,
 custom Agent Builder and Library, and Visual Swarm Studio. SWARM-008 adds communication
 policies and authoritative graph validation.
 The frontend shows real persisted dashboard counts and local API status. Agent/swarm schemas, lifecycle validation,
@@ -39,7 +39,7 @@ input seeds and finite bounds, and selected completion destinations must be
 reachable through actual activation paths. See the
 [communication policy decision](docs/adr/0008-communication-policy.md).
 
-SWARM-009 durable execution is in implementation and independent review. It adds
+SWARM-009 durable execution is implemented and independently accepted. It adds
 leased SQLite jobs, immutable full execution snapshots, correlated input readiness,
 control handlers, recovery, and a clearly labeled **simulated deterministic demo**
 executor. The basic execution page uses real persisted run state and exposes

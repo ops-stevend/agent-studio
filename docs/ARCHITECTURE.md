@@ -170,5 +170,5 @@ revisioned checkpoints, full immutable run snapshots, and a minimal executor
 contract. The demo executor is explicitly simulated. Server run entry resolves
 stored pins and authoritative configuration before writes. The basic run page
 polls bounded REST snapshots; full SSE monitoring remains SWARM-017. See
-[ADR0009](adr/0009-durable-execution.md). This work is under independent review;
-acceptance and open findings remain in `IMPLEMENTATION_STATUS.md`.
+[ADR0009](adr/0009-durable-execution.md). Independent reviews accepted this scope; verification and delivery status remain
+in `IMPLEMENTATION_STATUS.md`.

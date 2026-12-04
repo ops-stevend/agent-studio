@@ -32,7 +32,7 @@ function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value !== null && typeof value === 'object')
     return `{${Object.entries(value)
-      .sort(([a], [b]) => a.localeCompare(b))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([key, child]) => `${JSON.stringify(key)}:${canonical(child)}`)
       .join(',')}}`;
   return JSON.stringify(value);
@@ -40,9 +40,11 @@ function canonical(value: unknown): string {
 function snapshotIdentity(snapshot: DeepReadonly<PublishedRunSnapshot>): string {
   return canonical({
     swarm: snapshot.swarm,
-    agents: [...snapshot.agents].sort((a, b) =>
-      JSON.stringify([a.id, a.versionId]).localeCompare(JSON.stringify([b.id, b.versionId])),
-    ),
+    agents: [...snapshot.agents].sort((a, b) => {
+      const left = JSON.stringify([a.id, a.versionId]);
+      const right = JSON.stringify([b.id, b.versionId]);
+      return left < right ? -1 : left > right ? 1 : 0;
+    }),
   });
 }
 function state(value: unknown): JsonObject {

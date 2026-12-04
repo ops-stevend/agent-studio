@@ -210,7 +210,7 @@ readiness and finite feedback limits still do not prove successful termination.
 
 ## SWARM-009 implementation
 
-The durable engine and demo executor are now being implemented and reviewed. See
+The durable engine and demo executor are implemented and independently accepted. See
 [ADR0009](adr/0009-durable-execution.md) for transaction, lease, readiness,
 wall-time duration, recovery, and completion decisions, and the
 [execution guide](EXECUTING_SWARMS.md) for the current operational surface.

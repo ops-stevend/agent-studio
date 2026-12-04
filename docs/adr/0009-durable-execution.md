@@ -1,6 +1,6 @@
 # ADR 0009: Single-host durable execution
 
-Status: implementation and independent review in progress (SWARM-009).
+Status: accepted for SWARM-009; final checkpoint CI/merge delivery pending.
 
 ## Decision
 

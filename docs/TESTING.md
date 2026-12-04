@@ -145,3 +145,14 @@ Vitest runs at most four workers to bound CPU contention on shared hosts. CLI
 subprocess integration tests retain their assertions and five-second timeout;
 run browser verification separately from production/package builds because the
 development watcher restarts when package output changes.
+
+## SWARM-009 evidence
+
+The final local suite passes 314 unit/integration tests and 19 Chromium tests.
+Deterministic simulated agents exercise actual SQLite orchestration, including
+parallelism, joins, feedback, pause/cancel, fencing, duplicate workers, on-disk
+restart, uncertainty/reconciliation, approval controls and stall detection.
+Independent review probes cover the corrected completion/recovery defects.
+The browser run page shows persisted results and saves a reviewed screenshot.
+No provider SDK mocks or live AI calls are claimed by this milestone. See
+[completion report](reviews/SWARM-009-completion.md) for commands and limits.
