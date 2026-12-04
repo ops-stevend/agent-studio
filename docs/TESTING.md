@@ -72,7 +72,7 @@ passing results, measured browser behavior, independent review, and acceptance
 remain tracked in the milestone status/review documents. No provider integration,
 conversation routing, tool invocation, or execution performance is claimed.
 
-SWARM-007 verification is in progress. Domain tests cover the conservative
+SWARM-007 domain tests cover the conservative
 compatibility subset, unknown results, mapped schema inference, integer widening,
 objects/arrays/constants, finite default bounds, and enabled feedback components.
 Shared tests exercise authoritative endpoint resolution, static/dynamic decisions,
@@ -91,6 +91,36 @@ policy/public bindings, persistence, and unknown/incompatible feedback.
 Final pass/fail results, independent review, and acceptance remain in milestone
 status/review documents; these descriptions do not claim live runtime or durable
 execution verification.
+
+SWARM-008 adds deterministic communication-policy tests and authoritative graph
+validation regressions. Policy cases cover directional deny-by-default grants,
+disabled channels, agent identity/session matching, allowed message types, UTF-8
+envelope byte limits, payload schemas, count/rate limits, approval decisions, and
+recipient-activation effects. These tests call the pure policy gate with explicit
+trusted-context fixtures; they do not demonstrate durable message delivery,
+transactional reservation, approval-service execution, or provider calls.
+
+Shared validator tests cover registered configuration schemas, unsupported tool
+permissions, unresolved runtime/tool/workspace/credential references, required typed
+inputs, public binding compatibility, control configuration, and enriched entity
+diagnostics. Registered custom metadata stays publishable with execution-unavailable
+warnings. Tests reject unseeded feedback and accept seeded data/conversation loops
+under finite bounds. Completion regressions distinguish an isolated valid starter
+from an inactive message-only branch: End/output destinations must become reachable
+through actual activation permissions and typed-input readiness. Enabling an
+activating channel makes the corresponding valid graph publishable; disabling it
+removes that activation path.
+
+Server cases use actual isolated SQLite definitions and Fastify requests to prove
+that both APIs share configured metadata, pinned historical configurations receive
+authoritative validation, invalid drafts remain editable, and invalid publication
+leaves revision/history unchanged. Frontend validity claims cannot replace these
+checks. Editor/browser coverage exercises graph-mode switching, channel and matrix
+editing, directional permission inspection, diagnostics, persistence, and independent
+data/conversation relationships. Final results and independent acceptance remain
+in the milestone reports; this coverage description claims neither a run-entry
+endpoint nor successful agent execution. SWARM-009 must add execution-entry
+rejection tests when that endpoint exists.
 
 Use Vitest for domain, repository, engine, runtime contract, and policy coverage;
 isolated temporary SQLite databases for persistence; and Playwright for browser

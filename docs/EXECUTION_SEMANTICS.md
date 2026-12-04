@@ -2,6 +2,7 @@
 
 Status: lifecycle and execution-record contracts are implemented in SWARM-002.
 SWARM-007 adds tested pure data-flow operators and design-time connection checks.
+SWARM-008 adds pure communication policy and authoritative graph/design validation.
 Durable orchestration, runtime invocation, and operational control execution remain
 future work in SWARM-009 onward. Milestone acceptance is tracked separately in
 `IMPLEMENTATION_STATUS.md` and independent review reports.
@@ -133,3 +134,76 @@ required work as waiting or failure according to policy. Exhausting a cap, reach
 a join timeout, or draining one queue must not manufacture successful run
 completion. Human Approval and End controls remain declarative configuration until
 their operational lifecycle and authorization are implemented.
+
+## Directional communication evaluation
+
+`evaluateCommunication(channels, candidate, context)` evaluates a proposed message
+without reading a clock or writing state. The caller supplies channel definitions
+from the run's immutable swarm pin and trusted context resolved by the engine:
+run and swarm references, authenticated sender, current session roster, injected
+nonnegative integer time, usage snapshot, policy approval resolution, and any
+operation-bound approval snapshot. Candidate envelope data is untrusted. Context
+shape validation does not authenticate the caller or a human approval decision.
+
+The envelope's sender must exactly match the authenticated run/node/session
+identity. Both participants must match the authoritative roster in that run.
+Only agent-to-agent pending, unprocessed envelopes are accepted by this helper.
+Exactly one sender-node to recipient-node channel must exist and be enabled;
+reverse grants, absent grants, duplicate grants, and data connections provide no
+permission. All ten domain message types require an explicit allowed-type grant.
+
+The channel byte limit covers the whole normalized envelope, serialized as compact
+UTF-8 JSON, including envelope metadata and JSON escaping. The general candidate
+resource cap remains 1 MiB. Optional payload schemas validate the actual bounded
+payload without coercion or key removal. The resulting operation retains own
+payload properties, including prototype-named data, and is the exact envelope a
+future caller must persist rather than independently normalizing it again.
+
+Usage is scoped to `(runId, channelId)`, across session replacements. Cumulative
+accepted/reserved sends must remain below `maxMessages` before accepting a new
+send. Rate limits count accepted/reserved timestamps in the sliding interval
+`(nowMs - windowMs, nowMs]`; a timestamp at the lower boundary has expired, while
+one at the current time counts. Duplicate timestamps represent separate sends.
+The trusted caller must supply complete relevant history. Invalid counters,
+future timestamps, mismatched scope, or malformed snapshots deny evaluation.
+The function neither increments counters nor updates its input snapshot.
+
+For `approval: always`, approval is required. For `approval: policy`, a trusted
+resolution must explicitly say required or not required; an unresolved policy
+denies. A missing required approval produces `approval_required` with the full
+reviewable operation. An existing approval must have approved state, no expiry
+at or before injected time, and the exact same operation. The operation includes
+the immutable swarm reference, complete channel policy, and complete normalized
+message. Object-key order is irrelevant; payload content and every envelope
+field remain bound. Consumed, rejected, pending, expired, or mismatched approvals
+do not authorize a send.
+
+An authorized result contains that operation, the channel's `activatesRecipient`
+flag, and effects proposing acceptance recording and any approval consumption.
+The flag is scheduling configuration, not an activation event. Disabled activation
+must not create recipient work. Permission evaluation does not deliver messages,
+create inboxes, deduplicate sends, consume approvals, or prove completion.
+SWARM-009/010/016 must recheck current authoritative state and atomically reserve
+usage, consume exact approvals, persist messages, and record scheduling decisions
+before delivery. Reusing a snapshot is not replay protection or a concurrency
+guarantee. Delivery audit, inbox recovery, durable ordering, and provider execution
+remain future services.
+
+## Publication and execution readiness
+
+The backend recomputes design diagnostics from stored exact agent pins and
+registered runtime/tool metadata instead of accepting frontend validation claims.
+Diagnostics carry severity, code, message, path, and affected entity identifiers
+so the editor can focus the relevant node, port, binding, or connection. Invalid
+configuration, missing references, unsupported grants, missing required input
+sources, and invalid entry/completion or activation structure block publication.
+Data and communication activation arcs participate in bounded feedback analysis;
+communication alone cannot satisfy a typed input requirement.
+
+Registered capability metadata can support a publishable design while its executor
+is unavailable. That condition remains visible as a warning and does not establish
+run readiness. Publishing is versioning, not execution authorization. A future
+run-start boundary must validate the pinned graph, actual inputs and executor
+availability, then enforce credential access, grants, budgets, and approvals.
+There is no run-start endpoint or durable scheduler in SWARM-008. Structural
+readiness and finite feedback limits still do not prove successful termination.

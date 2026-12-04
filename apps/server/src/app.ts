@@ -91,7 +91,7 @@ export async function buildApp(options: AppOptions = {}) {
   if (options.database) app.addHook('onClose', async () => options.database!.close());
   await registerShellApi(app, options.database);
   await registerAgentApi(app, options.database, options.agentCatalog);
-  await registerSwarmApi(app, options.database);
+  await registerSwarmApi(app, options.database, options.agentCatalog);
 
   if (options.staticRoot) {
     await access(join(options.staticRoot, 'index.html'));

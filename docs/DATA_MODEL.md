@@ -2,7 +2,8 @@
 
 Status: SWARM-002 contracts, SWARM-003 SQLite repositories/migrations, and
 SWARM-005 Agent Builder configuration contracts implemented.
-SWARM-007 typed connection/control editing and conservative validation are in progress.
+SWARM-007 adds typed connection/control editing and conservative validation.
+SWARM-008 communication policies and graph-readiness validation are in progress.
 
 ## Identifiers, versions, and instances
 
@@ -145,9 +146,10 @@ Deserialization restores immutability. Editing source objects cannot alter a sna
 SWARM-002 enforces shapes, local invariants, defaults, legal transitions, bounded
 serialization, and snapshot immutability. SWARM-003 enforces foreign keys,
 immutable storage, optimistic revisions, and transactions. SWARM-007/008 resolve
-graph-wide port/runtime/tool compatibility, required inputs, terminal behavior,
-cycle bounds, and publish/run authorization. A structurally parsed graph is not
-automatically executable. SWARM-009 onward authenticate and enforce actions.
+graph-wide ports, runtime/tool metadata, required inputs, completion activation,
+cycle bounds, and communication definitions before publication. A structurally
+parsed graph is not automatically executable. Run-entry validation and operational
+authorization remain obligations of SWARM-009 onward.
 
 SWARM-003 implements the following persistence boundaries:
 
@@ -194,8 +196,11 @@ the first or last UUID.
 
 The catalog exposes configuration descriptors, common port presets, workspace
 IDs/names, and credential reference IDs/provider labels. It excludes protected-store
-locators and secret values. Unresolved references remain metadata warnings;
-configuration validity alone never establishes execution readiness.
+locators and secret values. The Agent Builder retains unresolved references as
+metadata warnings so definitions remain repairable. Swarm publication promotes
+unknown runtime/tool/workspace/credential references to errors. Registered metadata
+with unavailable execution remains publishable with a warning; configuration
+validity alone never establishes execution readiness.
 
 ## Visual swarm design resources
 
@@ -224,18 +229,42 @@ graph's internal identities and pins; it does not import the referenced agent
 definitions themselves.
 
 Design validation checks exact references, endpoint nodes/port directions, exposed
-binding addresses, input override values, reduced instance limits, required cost
+binding contracts, input override values, reduced instance limits, required cost
 accounting, and layout membership. Missing saved positions produce warnings;
 orphaned layout entries and unresolved pins produce errors. Structurally valid
 drafts can retain semantic errors for repair. Publication rejects these errors
 without modifying the owner/history. SWARM-007 adds conservative mapped-schema
 compatibility and enabled data-edge cycle checks. Finite positive activation and
-duration defaults already bound omitted execution policies; no extra raw-input
-flag is required. `end_node` completion requires an End destination/path, and
-`outputs_ready` requires exposed outputs; feedback components require paths to the
-selected completion destination. Bounded `all_terminal` feedback warns that
-exhaustion does not establish success. Full graph/communication policy and execution
-readiness remain later milestones.
+duration defaults bound omitted execution policies; no extra raw-input flag is
+required.
+
+SWARM-008 adds server-owned catalog validation and actual activation-readiness
+analysis. Required typed ports need valid defaults, compatible exposed input
+bindings, or enabled valid data edges. Channels connect agent instances only;
+conversations never satisfy typed ports. Readiness begins with external/default
+seeds and configured input-free entries, then propagates through activating data
+edges and enabled activating channels while respecting required input coverage.
+Manual activation cannot invent missing typed data. Feedback components without a
+seed are errors. `end_node` requires a reachable End control, and `outputs_ready`
+requires exposed sources that can activate from those seeds. Bounded feedback is
+permitted; budget exhaustion does not establish successful completion.
+
+The validation API retains `{valid, diagnostics}`. Each diagnostic has severity,
+code, path, and message, with optional `nodeId`, `connectionId`, `channelId`,
+`portId`, `bindingId`, `nodeIds`, and `connectionIds`. The plural fields identify
+feedback components; the singular fields support graph/inspector focus. Structural
+diagnostics preserve available validated entity IDs without reflecting arbitrary
+configuration values in their messages. No persistence migration is required:
+channels already belong to the swarm definition and its immutable publications;
+validation diagnostics are projections rather than stored graph state.
+
+Both agent and swarm APIs build metadata from the same configured descriptor
+catalog and database-owned workspace/credential references. The browser may use
+that catalog in the optional shared-validator options for local diagnostics, but
+HTTP publication always re-resolves stored pins and server metadata transactionally.
+No execution endpoint exists yet. SWARM-009 must apply the authoritative gate to
+run entry and check actual runtime/tool availability before scheduling. See
+[ADR0008](adr/0008-communication-policy.md).
 
 Connections enable foreign keys, recursive triggers, WAL, a five-second busy
 timeout, and FULL synchronous durability. The synchronous transaction wrapper

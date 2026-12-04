@@ -751,3 +751,23 @@
     min-height: calc(100vh - 100px);
   }
 }
+
+.studio-mode-select {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.studio-mode-select select {
+  min-height: 30px;
+  width: 130px;
+}
+.studio-permissions-dialog {
+  width: min(1100px, calc(100vw - 32px));
+  max-height: 90vh;
+  overflow: auto;
+}
+.studio-communication-edge .react-flow__edge-text {
+  fill: var(--green);
+}

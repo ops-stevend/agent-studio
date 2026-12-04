@@ -21,7 +21,6 @@ import {
   type AgentDefinition,
 } from '@swarm-studio/domain';
 import {
-  AgentCatalogSchema,
   CreateAgentRequestSchema,
   UpdateAgentRequestSchema,
   RevisionRequestSchema,
@@ -30,12 +29,10 @@ import {
   ValidatePortRequestSchema,
   validateAgentConfiguration,
   agentSchemaDiagnostics,
-  createPortPresets,
   type AgentCatalog,
   type AgentDiagnostic,
 } from '@swarm-studio/shared/agent-api';
-import { createDefaultRuntimeCatalog } from '@swarm-studio/runtimes';
-import { createDefaultToolCatalog } from '@swarm-studio/tools';
+import { buildAgentCatalog } from './agent-catalog.js';
 
 const pageQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -142,26 +139,7 @@ export async function registerAgentApi(
       });
     });
     const repo = () => new DefinitionRepository(database!);
-    const catalog = (): AgentCatalog => {
-      const credentials = database!.sqlite
-        .prepare(
-          "SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.provider') AS provider, json_extract(value, '$.label') AS label FROM credential_references ORDER BY id",
-        )
-        .all();
-      const workspaces = database!.sqlite
-        .prepare(
-          "SELECT json_extract(value, '$.id') AS id, json_extract(value, '$.name') AS name FROM workspaces ORDER BY id",
-        )
-        .all();
-      return AgentCatalogSchema.parse({
-        runtimes: createDefaultRuntimeCatalog(),
-        tools: createDefaultToolCatalog(),
-        presets: createPortPresets(),
-        ...catalogOverrides,
-        credentialReferences: credentials,
-        workspaces,
-      });
-    };
+    const catalog = () => buildAgentCatalog(database!, catalogOverrides);
     function validate(value: unknown): AgentDefinition {
       bounded(value);
       let agent: AgentDefinition;

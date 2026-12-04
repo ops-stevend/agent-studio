@@ -12,6 +12,8 @@ import {
 import { SwarmResourceSchema, SwarmEditorResponseSchema } from '@swarm-studio/shared/swarm-api';
 import { buildApp } from '../src/app.js';
 import { parseEnvironment } from '../src/config.js';
+import type { AgentCatalog } from '@swarm-studio/shared/agent-api';
+import { createDefaultRuntimeCatalog } from '@swarm-studio/runtimes';
 
 const timestamp = '2026-11-30T12:00:00.000Z';
 const apps: Awaited<ReturnType<typeof buildApp>>[] = [];
@@ -22,7 +24,7 @@ afterEach(async () => {
     directories.splice(0).map((path) => rm(path, { recursive: true, force: true })),
   );
 });
-async function setup() {
+async function setup(agentCatalog?: Partial<AgentCatalog>) {
   const directory = await mkdtemp(join(tmpdir(), 'swarm-canvas-api-'));
   directories.push(directory);
   const path = join(directory, 'state.sqlite');
@@ -44,7 +46,11 @@ async function setup() {
     metadata: { createdAt: timestamp, updatedAt: timestamp },
   });
   repo.publishAgent('worker', 0, 'worker-v1');
-  const app = await buildApp({ database, config: parseEnvironment({ LOG_LEVEL: 'silent' }) });
+  const app = await buildApp({
+    database,
+    config: parseEnvironment({ LOG_LEVEL: 'silent' }),
+    ...(agentCatalog ? { agentCatalog } : {}),
+  });
   apps.push(app);
   return { app, database, repo, path };
 }
@@ -492,4 +498,292 @@ describe('visual swarm design HTTP API (SQLite, no execution)', () => {
         .statusCode,
     ).toBe(400);
   });
+});
+
+describe('authoritative communication and readiness publication gates', () => {
+  it('uses the same configured runtime metadata for both APIs and permits metadata-only publication', async () => {
+    const runtimes = createDefaultRuntimeCatalog();
+    runtimes[0]!.configSchema = { type: 'object', required: ['deployment'] };
+    const { app, repo } = await setup({ runtimes });
+    const original = repo.getAgentVersion('worker', 'worker-v1');
+    const draft = repo.editPublishedAgent('worker', 'worker-v1', 1);
+    if (draft.state !== 'draft') throw new Error('Expected draft');
+    repo.updateAgent(
+      { ...draft, runtime: { ...original.runtime, config: { deployment: 'test' } } },
+      2,
+    );
+    repo.publishAgent('worker', 3, 'worker-v2');
+    const invalid = await create(app);
+    const rejected = await app.inject({
+      method: 'POST',
+      url: `/api/swarms/${invalid.value.id}/publish`,
+      payload: { expectedRevision: 0 },
+    });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.json().error.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'runtime.config', nodeId: 'node-0' }),
+    );
+    const graph = swarm();
+    graph.agentNodes.forEach((node) => {
+      node.definition.versionId = 'worker-v2';
+    });
+    const valid = await create(app, graph);
+    const validation = await app.inject({
+      method: 'POST',
+      url: '/api/swarms/validate',
+      payload: { value: valid.value },
+    });
+    expect(validation.json().valid).toBe(true);
+    expect(validation.json().diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'runtime.execution_unavailable', severity: 'warning' }),
+    );
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/swarms/${valid.value.id}/publish`,
+          payload: { expectedRevision: 0 },
+        })
+      ).statusCode,
+    ).toBe(200);
+    const agentValidation = await app.inject({
+      method: 'POST',
+      url: '/api/agents/validate',
+      payload: { value: original },
+    });
+    expect(agentValidation.statusCode).toBe(400);
+  });
+  it('rejects unknown runtime/tool/workspace/credential references from stored pins, atomically', async () => {
+    const { app, repo, database } = await setup();
+    const original = repo.getAgentVersion('worker', 'worker-v1');
+    const draft = repo.editPublishedAgent('worker', 'worker-v1', 1);
+    if (draft.state !== 'draft') throw new Error('Expected draft');
+    repo.updateAgent(
+      {
+        ...draft,
+        runtime: {
+          ...original.runtime,
+          runtimeId: 'unregistered',
+          credentialRef: 'missing-credential',
+          workspaceId: 'missing-workspace',
+        },
+        tools: [
+          { toolId: 'unknown-tool', version: '1', approval: 'never', resourcePermissions: {} },
+        ],
+      },
+      2,
+    );
+    repo.publishAgent('worker', 3, 'worker-v2');
+    const graph = swarm();
+    graph.agentNodes.forEach((node) => {
+      node.definition.versionId = 'worker-v2';
+    });
+    const created = await create(app, graph);
+    const validation = await app.inject({
+      method: 'POST',
+      url: '/api/swarms/validate',
+      payload: { value: created.value },
+    });
+    expect(validation.json().valid).toBe(false);
+    for (const code of [
+      'runtime.unregistered',
+      'tool.unregistered',
+      'runtime.credential_reference',
+      'runtime.workspace_reference',
+    ])
+      expect(validation.json().diagnostics).toContainEqual(
+        expect.objectContaining({ code, severity: 'error', nodeId: 'node-0' }),
+      );
+    const published = await app.inject({
+      method: 'POST',
+      url: `/api/swarms/${created.value.id}/publish`,
+      payload: { expectedRevision: 0 },
+    });
+    expect(published.statusCode).toBe(400);
+    expect(repo.getSwarmRecord(created.value.id).revision).toBe(0);
+    expect(
+      database.sqlite
+        .prepare('SELECT count(*) AS count FROM swarm_versions WHERE definition_id = ?')
+        .get(created.value.id),
+    ).toEqual({ count: 0 });
+  });
+  it('persists invalid drafts but prevents bypassing typed-input and channel endpoint validation', async () => {
+    const { app } = await setup();
+    const graph = swarm(1);
+    graph.agentNodes[0]!.overrides.inputDefaults = {};
+    graph.controlNodes.push({
+      id: 'end',
+      kind: 'end',
+      name: 'End',
+      outcome: 'completed',
+      inputPorts: [],
+      outputPorts: [],
+    });
+    const created = await create(
+      app,
+      parseEntity('swarm_definition', {
+        ...graph,
+        communicationChannels: [
+          {
+            id: 'invalid-channel',
+            senderId: 'node-0',
+            recipientId: 'end',
+            allowedMessageTypes: ['conversation'],
+            activatesRecipient: true,
+          },
+        ],
+      }),
+    );
+    const validated = await app.inject({
+      method: 'POST',
+      url: '/api/swarms/validate',
+      payload: { value: created.value },
+    });
+    expect(validated.json().valid).toBe(false);
+    expect(validated.json().diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'input.unresolved', nodeId: 'node-0', portId: 'question' }),
+        expect.objectContaining({
+          code: 'communication.node_missing',
+          channelId: 'invalid-channel',
+        }),
+      ]),
+    );
+    // A frontend claim cannot replace persisted authoritative validation.
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/swarms/${created.value.id}/publish`,
+          payload: { expectedRevision: 0, valid: true },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/swarms/${created.value.id}/publish`,
+          payload: { expectedRevision: 0 },
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+});
+
+describe('authoritative completion activation publication', () => {
+  for (const completion of ['end_node', 'outputs_ready'] as const) {
+    it(`blocks unreachable ${completion} publication and accepts its explicitly activated counterpart`, async () => {
+      const { app, repo } = await setup();
+      const original = repo.getAgentVersion('worker', 'worker-v1');
+      for (const id of ['starter', 'blocked']) {
+        const source = { ...original };
+        Reflect.deleteProperty(source, 'publishedAt');
+        repo.createAgent({
+          ...source,
+          id,
+          state: 'draft',
+          versionId: null,
+          revision: 0,
+          inputPorts: [],
+          activation: { mode: id === 'starter' ? 'manual' : 'message', allowReactivation: true },
+        });
+        repo.publishAgent(id, 0, `${id}-v1`);
+      }
+      const graph = parseEntity('swarm_definition', {
+        ...swarm(0),
+        agentNodes: ['starter', 'blocked'].map((id) => ({
+          kind: 'agent',
+          id,
+          definition: { definitionId: id, versionId: `${id}-v1` },
+        })),
+        controlNodes:
+          completion === 'end_node'
+            ? [
+                {
+                  id: 'end',
+                  kind: 'end',
+                  name: 'End',
+                  outcome: 'completed',
+                  inputPorts: [
+                    { id: 'input', name: 'Input', direction: 'input', schema: { type: 'string' } },
+                  ],
+                },
+              ]
+            : [],
+        dataConnections:
+          completion === 'end_node'
+            ? [
+                {
+                  id: 'finish',
+                  source: { nodeId: 'blocked', portId: 'answer' },
+                  target: { nodeId: 'end', portId: 'input' },
+                },
+              ]
+            : [],
+        outputs:
+          completion === 'outputs_ready'
+            ? [{ port: original.outputPorts[0], source: { nodeId: 'blocked', portId: 'answer' } }]
+            : [],
+        executionPolicy: { completion },
+        canvas: {
+          nodes: {
+            starter: { x: 0, y: 0 },
+            blocked: { x: 100, y: 0 },
+            ...(completion === 'end_node' ? { end: { x: 200, y: 0 } } : {}),
+          },
+        },
+      });
+      const created = await create(app, graph);
+      const expectedCode =
+        completion === 'end_node' ? 'completion.end_inactive' : 'completion.output_inactive';
+      const validation = await app.inject({
+        method: 'POST',
+        url: '/api/swarms/validate',
+        payload: { value: created.value },
+      });
+      expect(validation.json().valid).toBe(false);
+      expect(validation.json().diagnostics).toContainEqual(
+        expect.objectContaining({
+          code: expectedCode,
+          severity: 'error',
+          nodeId: completion === 'end_node' ? 'end' : 'blocked',
+        }),
+      );
+      const rejected = await app.inject({
+        method: 'POST',
+        url: `/api/swarms/${created.value.id}/publish`,
+        payload: { expectedRevision: 0 },
+      });
+      expect(rejected.statusCode).toBe(400);
+      expect(rejected.json().error.diagnostics).toContainEqual(
+        expect.objectContaining({ code: expectedCode }),
+      );
+      expect(repo.getSwarmRecord(created.value.id).revision).toBe(0);
+      const activated = parseEntity('swarm_definition', {
+        ...created.value,
+        communicationChannels: [
+          {
+            id: 'start-message',
+            senderId: 'starter',
+            recipientId: 'blocked',
+            allowedMessageTypes: ['task_assignment'],
+            activatesRecipient: true,
+          },
+        ],
+      });
+      const updated = await app.inject({
+        method: 'PUT',
+        url: `/api/swarms/${created.value.id}`,
+        payload: { value: activated, expectedRevision: 0 },
+      });
+      expect(updated.statusCode).toBe(200);
+      const accepted = await app.inject({
+        method: 'POST',
+        url: `/api/swarms/${created.value.id}/publish`,
+        payload: { expectedRevision: 1 },
+      });
+      expect(accepted.statusCode, accepted.body).toBe(200);
+    });
+  }
 });

@@ -12,7 +12,13 @@ async function publishedAgent(request: APIRequestContext) {
         runtime: { runtimeId: 'custom' },
         metadata: { createdAt: now, updatedAt: now },
         inputPorts: [
-          { id: 'question', name: 'Question', direction: 'input', schema: { type: 'string' } },
+          {
+            id: 'question',
+            name: 'Question',
+            direction: 'input',
+            schema: { type: 'string' },
+            default: 'Initial objective',
+          },
         ],
         outputPorts: [
           { id: 'answer', name: 'Answer', direction: 'output', schema: { type: 'string' } },

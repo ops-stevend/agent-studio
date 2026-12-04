@@ -13,7 +13,8 @@ import {
   type PublishedAgentDefinition,
   type PortDefinition,
 } from '@swarm-studio/domain';
-import { agentSchemaDiagnostics } from './agent-api.js';
+import { agentSchemaDiagnostics, type AgentCatalog } from './agent-api.js';
+import { validateSwarmReadiness } from './swarm-validation.js';
 
 const RevisionSchema = z.number().int().nonnegative();
 export const SwarmResourceSchema = z.strictObject({
@@ -36,6 +37,11 @@ export const SwarmDiagnosticSchema = z.strictObject({
   message: z.string(),
   nodeId: IdSchema.optional(),
   connectionId: IdSchema.optional(),
+  channelId: IdSchema.optional(),
+  portId: IdSchema.optional(),
+  bindingId: IdSchema.optional(),
+  nodeIds: z.array(IdSchema).optional(),
+  connectionIds: z.array(IdSchema).optional(),
 });
 export const SwarmValidationResponseSchema = z.strictObject({
   valid: z.boolean(),
@@ -86,8 +92,8 @@ export type SwarmDiagnostic = z.infer<typeof SwarmDiagnosticSchema>;
 export type SwarmValidationResponse = z.infer<typeof SwarmValidationResponseSchema>;
 
 /** Sanitize arbitrary messages and retain actionable, known structural invariants. */
-export function swarmSchemaDiagnostics(error: z.ZodError): SwarmDiagnostic[] {
-  return agentSchemaDiagnostics(error).map((diagnostic, index) => {
+export function swarmSchemaDiagnostics(error: z.ZodError, swarm?: unknown): SwarmDiagnostic[] {
+  const diagnostics = agentSchemaDiagnostics(error).map((diagnostic, index) => {
     const original = error.issues[index]!;
     if (original.code !== 'custom') return { ...diagnostic, code: 'swarm.invalid' };
     for (const label of [
@@ -102,21 +108,66 @@ export function swarmSchemaDiagnostics(error: z.ZodError): SwarmDiagnostic[] {
     }
     return { ...diagnostic, code: 'swarm.invalid' };
   });
+  if (!swarm || typeof swarm !== 'object') return diagnostics;
+  const raw = swarm as Record<string, unknown>;
+  return diagnostics.map((diagnostic, index) => {
+    const [field, offset] = error.issues[index]!.path;
+    if (typeof field !== 'string' || typeof offset !== 'number') return diagnostic;
+    let values = raw[field];
+    if (field === 'nodes')
+      values = [
+        ...(Array.isArray(raw.agentNodes) ? raw.agentNodes : []),
+        ...(Array.isArray(raw.controlNodes) ? raw.controlNodes : []),
+      ];
+    if (field === 'connections')
+      values = [
+        ...(Array.isArray(raw.dataConnections) ? raw.dataConnections : []),
+        ...(Array.isArray(raw.communicationChannels) ? raw.communicationChannels : []),
+      ];
+    const entity: unknown = Array.isArray(values) ? values[offset] : undefined;
+    if (!entity || typeof entity !== 'object') return diagnostic;
+    if (
+      (field === 'inputs' || field === 'outputs') &&
+      'port' in entity &&
+      entity.port &&
+      typeof entity.port === 'object' &&
+      'id' in entity.port
+    ) {
+      const bindingId = IdSchema.safeParse(entity.port.id);
+      if (bindingId.success) return { ...diagnostic, bindingId: bindingId.data };
+    }
+    const id = IdSchema.safeParse('id' in entity ? entity.id : undefined);
+    if (!id.success) return diagnostic;
+    if (field === 'agentNodes' || field === 'controlNodes' || field === 'nodes')
+      return { ...diagnostic, nodeId: id.data };
+    if (field === 'communicationChannels')
+      return { ...diagnostic, channelId: id.data, connectionId: id.data };
+    if (field === 'dataConnections' || field === 'connections')
+      return { ...diagnostic, connectionId: id.data };
+    return diagnostic;
+  });
 }
 
-/** Conservative design-time compatibility only; full communication policy arrives in SWARM-008. */
-export function validateSwarmDesign(swarm: unknown, agents: readonly unknown[]): SwarmDiagnostic[] {
+/** Definition validation; runtime execution readiness is checked separately before runs. */
+export function validateSwarmDesign(
+  swarm: unknown,
+  agents: readonly unknown[],
+  options: { catalog?: AgentCatalog } = {},
+): SwarmDiagnostic[] {
   const bounds = checkJsonBounds({ swarm, agents }, 4_194_304);
   if (bounds.length) return bounds;
   const parsed = SwarmDefinitionSchema.safeParse(swarm);
-  if (!parsed.success) return swarmSchemaDiagnostics(parsed.error);
+  if (!parsed.success) return swarmSchemaDiagnostics(parsed.error, swarm);
   const value = parsed.data;
   const diagnostics: SwarmDiagnostic[] = [];
   const add = (
     code: string,
     path: string,
     message: string,
-    context: { nodeId?: string; connectionId?: string } = {},
+    context: Pick<
+      SwarmDiagnostic,
+      'nodeId' | 'connectionId' | 'channelId' | 'portId' | 'bindingId'
+    > = {},
     severity: 'error' | 'warning' = 'error',
   ) => diagnostics.push({ severity, code, path, message, ...context });
   const byReference = new Map<string, PublishedAgentDefinition>();
@@ -189,8 +240,14 @@ export function validateSwarmDesign(swarm: unknown, agents: readonly unknown[]):
     direction: 'inputs' | 'outputs',
     path: string,
     connectionId?: string,
+    bindingId?: string,
   ) => {
-    const context = { nodeId: address.nodeId, ...(connectionId ? { connectionId } : {}) };
+    const context = {
+      nodeId: address.nodeId,
+      portId: address.portId,
+      ...(connectionId ? { connectionId } : {}),
+      ...(bindingId ? { bindingId } : {}),
+    };
     if (!nodeIds.has(address.nodeId))
       add('connection.node_missing', path, 'Endpoint node does not exist', context);
     else {
@@ -246,21 +303,27 @@ export function validateSwarmDesign(swarm: unknown, agents: readonly unknown[]):
   });
   value.communicationChannels.forEach((channel, index) => {
     for (const field of ['senderId', 'recipientId'] as const)
-      if (!nodeIds.has(channel[field]))
+      if (!value.agentNodes.some((node) => node.id === channel[field]))
         add(
           'communication.node_missing',
           `/communicationChannels/${index}/${field}`,
-          'Communication endpoint node does not exist',
-          { nodeId: channel[field], connectionId: channel.id },
+          'Communication endpoint must reference an agent instance',
+          { nodeId: channel[field], connectionId: channel.id, channelId: channel.id },
         );
   });
   value.inputs.forEach((binding, index) =>
     binding.targets.forEach((target, targetIndex) =>
-      endpoint(target, 'inputs', `/inputs/${index}/targets/${targetIndex}`),
+      endpoint(
+        target,
+        'inputs',
+        `/inputs/${index}/targets/${targetIndex}`,
+        undefined,
+        binding.port.id,
+      ),
     ),
   );
   value.outputs.forEach((binding, index) =>
-    endpoint(binding.source, 'outputs', `/outputs/${index}/source`),
+    endpoint(binding.source, 'outputs', `/outputs/${index}/source`, undefined, binding.port.id),
   );
   for (const id of Object.keys(value.canvas.nodes))
     if (!nodeIds.has(id))
@@ -345,5 +408,6 @@ export function validateSwarmDesign(swarm: unknown, agents: readonly unknown[]):
             { nodeId: component[0]! },
           );
   }
+  diagnostics.push(...validateSwarmReadiness(value, byReference, options.catalog));
   return diagnostics;
 }

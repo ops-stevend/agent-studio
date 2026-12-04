@@ -28,9 +28,10 @@ implied by this catalog.
 The API validates bounded JSON and domain contracts, checks registered configuration
 schemas, and performs revision-based writes. Unknown runtime IDs remain editable
 through advanced JSON configuration. Unresolved tool versions and workspace or
-credential references produce warnings so imported definitions remain inspectable
-and their grants can be revoked. Later execution services must resolve references
-and enforce authorization before invocation.
+credential references produce warnings in the Agent Builder so imported definitions
+remain inspectable and their grants can be revoked. Swarm publication applies the
+stricter SWARM-008 reference checks described below. Later execution services must
+resolve references and enforce authorization before invocation.
 
 SWARM-006 implements a React Flow designer and Swarm Library against actual
 Fastify/SQLite resources. The canonical editable state is a domain swarm definition
@@ -50,8 +51,8 @@ Autosave serializes requests using owner-revision compare-and-swap. Each request
 captures a local edit generation; its acknowledgment advances the saved generation
 and revision without replacing newer local edits. Conflicts/errors pause the queue.
 Drafts may preserve semantic design errors; publication checks the current design
-transactionally. These checks cover reference/endpoint integrity and approved
-overrides, not full future graph compatibility or authorization. See
+transactionally. SWARM-008 extends the original reference/endpoint and override
+checks with the graph and metadata checks described below. See
 [ADR0006](adr/0006-visual-canvas.md) and the [Studio guide](SWARM_STUDIO.md).
 
 SWARM-007 adds typed connection authoring and inspectors for all seven declarative
@@ -71,7 +72,52 @@ than a scheduler, durable routing service, or approval executor. Enabled data-ed
 cycles remain representable; finite activation/time bounds and selected completion
 paths are validated without claiming that bounds prove successful completion.
 The inspector also exposes advanced execution-policy and public-binding JSON.
-Communication-policy enforcement and actual execution remain later milestones.
+Operational delivery and actual execution remain later milestones.
+
+SWARM-008 adds directional communication authoring through Data, Communication,
+and Combined graph views, a permission matrix, and per-agent incoming/outgoing
+inspectors. These views edit the canonical `communicationChannels` collection;
+they do not infer grants from data connections. The pure engine policy gate
+checks a proposed message against explicit channels and trusted caller context.
+It returns authorization/approval decisions and proposed effects; durable delivery,
+usage reservation, approval consumption, and activation remain responsibilities of
+later transactional execution services.
+
+`validateSwarmDesign(swarm, agents, { catalog })` combines bounded domain parsing,
+exact version/port resolution, configuration validation, typed input coverage,
+public binding compatibility, control configuration, communication endpoints, and
+feedback/completion analysis. The optional catalog supports existing pure callers;
+the HTTP validation, editor projection, and publication paths always construct it
+on the server through `buildAgentCatalog`. Both agent and swarm APIs share that
+builder and configured runtime/tool metadata. Credential and workspace records
+come from SQLite rather than caller-supplied validation state. Browser validation
+uses the same contracts for feedback; it cannot authorize publication.
+
+A required input needs a schema-valid port or instance default, compatible public
+binding, or enabled valid data connection. Conversation messages never fill typed
+ports. Activation reachability begins with usable external inputs/defaults and
+valid input-free entries, then follows enabled activating deliveries/channels only
+when the recipient's required typed inputs can be assembled. Manual activation
+alone cannot supply a missing required port. Unseeded feedback is rejected;
+legitimate seeded loops remain valid under finite activation/message/time bounds.
+End-node and exposed-output completion also require reachable activation sources;
+an isolated starter does not make an inactive message-only branch executable.
+Structural reachability remains a possibility check, not proof that a conditional
+branch or model invocation will successfully complete.
+
+Diagnostics retain severity, code, path, and message, plus optional node,
+connection, channel, port, binding, and component identifiers for graph focus.
+Messages avoid reflecting configuration values. Invalid semantic drafts remain
+repairable; publication re-resolves the stored design and rejects errors in the
+same transaction as revision checking and immutable-version creation.
+
+A registered custom configuration profile remains publishable while execution is
+unavailable; that condition produces a warning. Unknown runtime IDs, unsupported
+tool grants, unavailable credential/workspace references, and invalid registered
+configuration are errors for swarm publication. These are definition checks rather
+than a claim of executable adapters. There is no run-entry HTTP endpoint yet;
+SWARM-009 must reuse authoritative validation before accepting execution work.
+See [ADR0008](adr/0008-communication-policy.md).
 
 JSON bounds are shared between domain parsing and schema/payload validation through
 `json-bounds.ts`. Lossless cloning preserves own JSON property names, including

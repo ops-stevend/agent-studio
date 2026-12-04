@@ -12,6 +12,8 @@ import { Button, ConfirmDialog } from '../../../components/ui/index.js';
 import { TextField, SelectField, NumberField } from '../../agents/fields.js';
 import { ControlEditor } from './ControlEditor.js';
 import { ConnectionEditor } from './ConnectionEditor.js';
+import { CommunicationEditor } from './CommunicationEditor.js';
+import { AgentCommunicationInspector } from './AgentCommunicationInspector.js';
 import { useUpgradeVersions } from '../api.js';
 import { updateInstance, upgradeProblems } from '../graph.js';
 import type { StudioStore } from '../store.js';
@@ -46,19 +48,13 @@ export function InstanceInspector({
     );
   if (channel)
     return (
-      <div className="studio-inspector-content">
-        <p className="eyebrow">Conversation permission</p>
-        <h3>Directional agent communication</h3>
-        <p className="agent-help">
-          These permissions are separate from data flow. Configuration arrives in SWARM-008.
-        </p>
-        <pre className="studio-inspector-json">{JSON.stringify(channel, null, 2)}</pre>
-        {!readOnly && (
-          <Button variant="danger" onClick={() => store.getState().remove()}>
-            Remove conversation permission
-          </Button>
-        )}
-      </div>
+      <CommunicationEditor
+        key={channel.id}
+        store={store}
+        channel={channel}
+        agents={agents}
+        readOnly={readOnly}
+      />
     );
   if (selected.length > 1)
     return (
@@ -76,15 +72,23 @@ export function InstanceInspector({
         item.versionId === instance.definition.versionId,
     );
     return (
-      <AgentInstanceEditor
-        key={instance.id}
-        store={store}
-        instance={instance}
-        agent={agent}
-        agents={agents}
-        readOnly={readOnly}
-        onAgentResolved={onAgentResolved}
-      />
+      <>
+        <AgentInstanceEditor
+          key={instance.id}
+          store={store}
+          instance={instance}
+          agent={agent}
+          agents={agents}
+          readOnly={readOnly}
+          onAgentResolved={onAgentResolved}
+        />
+        <AgentCommunicationInspector
+          store={store}
+          agents={agents}
+          instanceId={instance.id}
+          readOnly={readOnly}
+        />
+      </>
     );
   }
   if (control)
