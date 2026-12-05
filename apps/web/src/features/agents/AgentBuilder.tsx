@@ -72,7 +72,8 @@ export function AgentNodePreview({ value }: { value: AgentDefinition }) {
         </div>
       </div>
       <p className="agent-help">
-        Configuration preview · execution adapters are not available in this milestone.
+        Configuration preview · publish and assemble this agent in a swarm to execute supported
+        runtimes.
       </p>
     </section>
   );

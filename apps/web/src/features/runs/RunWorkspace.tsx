@@ -1,8 +1,14 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { SwarmRunSchema } from '@swarm-studio/domain';
-import { RunListResponseSchema, RunDetailResponseSchema } from '@swarm-studio/shared/run-api';
+import {
+  RunListResponseSchema,
+  RunDetailResponseSchema,
+  RunMessagesResponseSchema,
+  RunInboxResponseSchema,
+  RunRejectionsResponseSchema,
+} from '@swarm-studio/shared/run-api';
 import { apiRequest } from '../../lib/api.js';
 import { JsonViewer } from '../../components/ui/json-viewer.js';
 import { Button } from '../../components/ui/button.js';
@@ -15,6 +21,7 @@ export function RunWorkspace() {
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sessionId, setSessionId] = useState('');
   const cache = useQueryClient();
   const runs = useQuery({
     queryKey: ['runs'],
@@ -25,6 +32,45 @@ export function RunWorkspace() {
     queryKey: ['run', selected],
     enabled: !!selected,
     queryFn: () => apiRequest(`/api/runs/${selected}`, RunDetailResponseSchema),
+    refetchInterval: 1000,
+  });
+  const effectiveSession = detail.data?.sessions.some((session) => session.id === sessionId)
+    ? sessionId
+    : detail.data?.sessions[0]?.id;
+  const messages = useInfiniteQuery({
+    queryKey: ['run-messages', selected],
+    enabled: !!selected,
+    initialPageParam: null as { createdAt: string; id: string } | null,
+    queryFn: ({ pageParam }) =>
+      apiRequest(
+        `/api/runs/${selected}/messages?limit=50${pageParam ? `&afterCreatedAt=${encodeURIComponent(pageParam.createdAt)}&afterId=${encodeURIComponent(pageParam.id)}` : ''}`,
+        RunMessagesResponseSchema,
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    refetchInterval: 1000,
+  });
+  const inbox = useInfiniteQuery({
+    queryKey: ['run-inbox', selected, effectiveSession],
+    enabled: !!selected && !!effectiveSession,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      apiRequest(
+        `/api/runs/${selected}/inbox/${effectiveSession}?includeProcessed=true&limit=50&afterSequence=${pageParam}`,
+        RunInboxResponseSchema,
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    refetchInterval: 1000,
+  });
+  const rejections = useInfiniteQuery({
+    queryKey: ['run-rejections', selected],
+    enabled: !!selected,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      apiRequest(
+        `/api/runs/${selected}/rejections?limit=50${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
+        RunRejectionsResponseSchema,
+      ),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
     refetchInterval: 1000,
   });
   async function perform(action: 'start' | 'pause' | 'resume' | 'cancel') {
@@ -199,6 +245,80 @@ export function RunWorkspace() {
               )}
               <h3>Recorded turns</h3>
               <JsonViewer value={detail.data.turns} label="Recorded turns" />
+              <h3>Delegated tasks</h3>
+              <p>
+                Tasks retain their objective, assignee, requester, findings, revision count and
+                completion verdict. First 200 tasks; further history is available through the tasks
+                API.
+              </p>
+              <JsonViewer value={detail.data.tasks} label="Delegated tasks" />
+              <h3>Message history</h3>
+              {messages.isError ? (
+                <p role="alert">Message history could not be loaded.</p>
+              ) : (
+                <JsonViewer
+                  value={messages.data?.pages.flatMap((page) => page.items) ?? []}
+                  label="Message history"
+                />
+              )}
+              {messages.hasNextPage && (
+                <Button
+                  variant="secondary"
+                  disabled={messages.isFetchingNextPage}
+                  onClick={() => void messages.fetchNextPage()}
+                >
+                  Load more messages
+                </Button>
+              )}
+              <h3>Agent inbox</h3>
+              <label htmlFor="run-agent-session">Agent session</label>
+              <select
+                id="run-agent-session"
+                className="ui-input"
+                value={effectiveSession ?? ''}
+                onChange={(event) => setSessionId(event.target.value)}
+              >
+                {detail.data.sessions.map((session) => (
+                  <option key={session.id} value={session.id}>
+                    {session.nodeId} · {session.id}
+                  </option>
+                ))}
+              </select>
+              {inbox.isError ? (
+                <p role="alert">Agent inbox could not be loaded.</p>
+              ) : (
+                <JsonViewer
+                  value={inbox.data?.pages.flatMap((page) => page.items) ?? []}
+                  label="Agent inbox"
+                />
+              )}
+              {inbox.hasNextPage && (
+                <Button
+                  variant="secondary"
+                  disabled={inbox.isFetchingNextPage}
+                  onClick={() => void inbox.fetchNextPage()}
+                >
+                  Load more inbox messages
+                </Button>
+              )}
+              <h3>Rejected operations</h3>
+              {rejections.isError ? (
+                <p role="alert">Rejection audit could not be loaded.</p>
+              ) : (
+                <JsonViewer
+                  value={rejections.data?.pages.flatMap((page) => page.items) ?? []}
+                  label="Rejected operations"
+                />
+              )}
+              {rejections.hasNextPage && (
+                <Button
+                  variant="secondary"
+                  disabled={rejections.isFetchingNextPage}
+                  onClick={() => void rejections.fetchNextPage()}
+                >
+                  Load more rejections
+                </Button>
+              )}
               <h3>Execution events</h3>
               <p>First 200 events; use the paginated events API for longer histories.</p>
               <JsonViewer value={detail.data.events} label="Execution events" />

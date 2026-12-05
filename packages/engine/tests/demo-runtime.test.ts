@@ -18,6 +18,8 @@ function invocation(
     correlationId: 'correlation',
     inputs: {},
     messages: [],
+    currentTask: null,
+    inbox: [],
     attempt: 1,
     turnIndex: 1,
     signal: new AbortController().signal,
@@ -37,6 +39,54 @@ function invocation(
 afterEach(() => vi.useRealTimers());
 
 describe('deterministic simulated runtime', () => {
+  it('emits validated structured collaboration actions without generated task identifiers', async () => {
+    const config: JsonObject = {
+      steps: [
+        {
+          actions: [
+            {
+              type: 'delegate_task',
+              recipientNodeId: 'custom',
+              objective: 'Write a report',
+              requirements: [],
+              acceptanceCriteria: ['Cited'],
+            },
+          ],
+        },
+        {
+          actions: [
+            {
+              type: 'request_revision',
+              findings: [{ severity: 'warning', description: 'Add sources' }],
+            },
+          ],
+        },
+      ],
+    };
+    const first = await runtime.execute(invocation(config));
+    const second = await runtime.execute(invocation(config, { turnIndex: 2 }));
+    expect(first.actions?.[0]).toMatchObject({ type: 'delegate_task', recipientNodeId: 'custom' });
+    expect(second.actions?.[0]).toMatchObject({
+      type: 'request_revision',
+      findings: [{ artifactId: null }],
+    });
+    expect(second.actions?.[0]).not.toHaveProperty('taskId');
+    await expect(
+      runtime.execute(
+        invocation({
+          actions: [
+            {
+              type: 'send_message',
+              recipientNodeId: 'custom',
+              messageType: 'conversation',
+              payload: 'x',
+              sender: 'forged',
+            },
+          ],
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'demo.configuration' });
+  });
   it('returns configured outputs and proposed messages as isolated inert JSON', async () => {
     const config = JSON.parse(
       '{"outputs":{"result":{"__proto__":{"x":1},"literal":"${process.exit()}"}},"messages":[{"recipientNodeId":"target","type":"conversation","payload":{"value":2}}]}',

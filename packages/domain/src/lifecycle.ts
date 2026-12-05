@@ -104,6 +104,49 @@ function transition<State extends string>(
   if (!matrix[from].includes(to)) throw new Error(`Illegal ${label} transition: ${from} -> ${to}`);
   return to;
 }
+export const TaskStateSchema = z.enum([
+  'queued',
+  'assigned',
+  'acknowledged',
+  'in_progress',
+  'awaiting_review',
+  'revision_requested',
+  'blocked',
+  'completed',
+  'failed',
+  'cancelled',
+]);
+export type TaskState = z.infer<typeof TaskStateSchema>;
+export const TASK_TRANSITIONS = freezeTransitions<TaskState>({
+  queued: ['assigned', 'failed', 'cancelled'],
+  assigned: ['acknowledged', 'in_progress', 'awaiting_review', 'blocked', 'failed', 'cancelled'],
+  acknowledged: ['in_progress', 'awaiting_review', 'blocked', 'failed', 'cancelled'],
+  in_progress: ['awaiting_review', 'blocked', 'failed', 'cancelled'],
+  awaiting_review: ['revision_requested', 'completed', 'blocked', 'failed', 'cancelled'],
+  revision_requested: [
+    'acknowledged',
+    'in_progress',
+    'awaiting_review',
+    'blocked',
+    'failed',
+    'cancelled',
+  ],
+  blocked: [
+    'assigned',
+    'acknowledged',
+    'in_progress',
+    'awaiting_review',
+    'revision_requested',
+    'failed',
+    'cancelled',
+  ],
+  completed: [],
+  failed: [],
+  cancelled: [],
+});
+export function transitionTaskState(from: TaskState, to: TaskState): TaskState {
+  return transition(TASK_TRANSITIONS, from, to, 'task');
+}
 export function transitionRunState(from: RunState, to: RunState): RunState {
   return transition(RUN_TRANSITIONS, from, to, 'run');
 }

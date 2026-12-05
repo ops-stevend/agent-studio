@@ -54,6 +54,33 @@ export interface EventPage {
   items: ExecutionEvent[];
   nextCursor: number | null;
 }
+export interface RejectedMessage {
+  id: string;
+  runId: string;
+  senderSessionId: string;
+  recipientNodeId: string | null;
+  reason: string;
+  occurredAt: string;
+  details: JsonObject;
+}
+export interface InboxRecord {
+  message: MessageEnvelope;
+  sequence: number;
+  taskId: string | null;
+  assignedTurnId: string | null;
+}
+function messageContent(value: unknown): unknown {
+  const {
+    delivery: _delivery,
+    deliveredAt: _deliveredAt,
+    processedAt: _processedAt,
+    ...content
+  } = parseEntity('message', value);
+  void _delivery;
+  void _deliveredAt;
+  void _processedAt;
+  return content;
+}
 
 function limit(value = 50): number {
   return z.number().int().min(1).max(200).parse(value);
@@ -173,6 +200,7 @@ export class QueueRepository {
         throw new ConflictError('Run cannot accept a result');
       // DatabaseContext also rejects Promise results and rolls back all callback writes.
       const result = this.context.transaction(effect);
+      if (job.turnId) this.completeInboxTurn(job.turnId, now);
       this.context.sqlite
         .prepare(
           "UPDATE jobs SET state = 'completed', lease_owner = NULL, lease_expires_at = NULL, updated_at = ? WHERE id = ?",
@@ -200,7 +228,8 @@ export class QueueRepository {
     now = this.timestamp(now);
     z.string().min(1).max(4096).parse(reason);
     this.context.transaction(() => {
-      this.assertLease(lease, now);
+      const job = this.assertLease(lease, now);
+      if (job.turnId) this.releaseInboxTurn(job.turnId);
       this.context.sqlite
         .prepare(
           "UPDATE jobs SET state = 'failed', lease_owner = NULL, lease_expires_at = NULL, lease_generation = lease_generation + 1, updated_at = ?, last_error = ? WHERE id = ?",
@@ -222,7 +251,11 @@ export class QueueRepository {
           "UPDATE jobs SET state = 'interrupted', lease_owner = NULL, lease_expires_at = NULL, lease_generation = lease_generation + 1, updated_at = ? WHERE state = 'running' AND lease_expires_at <= ?",
         )
         .run(now, now);
-      return expired.map(({ id }) => this.getJob(id));
+      return expired.map(({ id }) => {
+        const job = this.getJob(id);
+        if (job.turnId) this.releaseInboxTurn(job.turnId);
+        return job;
+      });
     });
   }
   /** Engine may call only after establishing replay safety; uncertain external work must stay interrupted. */
@@ -391,6 +424,7 @@ export class QueueRepository {
   routeMessageWithJob(
     message: MessageEnvelope,
     activationJob?: CreateJobInput,
+    options: { taskId?: string | null } = {},
   ): {
     message: MessageEnvelope;
     job: DurableJob | null;
@@ -413,8 +447,16 @@ export class QueueRepository {
         .from(messages)
         .where(eq(messages.id, value.id))
         .get();
-      if (existing && canonical(existing.value) !== canonical(value))
+      if (
+        existing &&
+        canonical(messageContent(existing.value)) !== canonical(messageContent(value))
+      )
         throw new ConflictError('Message ID already refers to different content');
+      if (
+        !existing &&
+        (value.delivery !== 'pending' || value.deliveredAt !== null || value.processedAt !== null)
+      )
+        throw new ConflictError('New messages must be pending');
       if (!existing)
         this.context.db
           .insert(messages)
@@ -428,6 +470,24 @@ export class QueueRepository {
             value,
           })
           .run();
+      const inbox = this.context.sqlite
+        .prepare('SELECT task_id FROM message_inbox WHERE message_id=?')
+        .get(value.id) as { task_id: string | null } | undefined;
+      const taskId = options.taskId == null ? null : IdSchema.parse(options.taskId);
+      if (inbox && inbox.task_id !== taskId)
+        throw new ConflictError('Message task association differs');
+      if (!inbox) {
+        const row = this.context.sqlite
+          .prepare(
+            'SELECT coalesce(max(sequence),0)+1 AS sequence FROM message_inbox WHERE recipient_session_id=?',
+          )
+          .get(value.recipient.sessionId) as { sequence: number };
+        this.context.sqlite
+          .prepare(
+            'INSERT INTO message_inbox(message_id,run_id,recipient_session_id,sequence,task_id) VALUES(?,?,?,?,?)',
+          )
+          .run(value.id, value.runId, value.recipient.sessionId, row.sequence, taskId);
+      }
       if (
         activationJob &&
         (activationJob.runId !== value.runId ||
@@ -436,8 +496,279 @@ export class QueueRepository {
       )
         throw new ConflictError('Activation job must reference the routed message and recipient');
       const job = activationJob ? this.createJob(activationJob) : null;
-      return { message: value, job };
+      return { message: existing ? parseEntity('message', existing.value) : value, job };
     });
+  }
+
+  listInbox(
+    runId: string,
+    sessionId: string,
+    options: {
+      limit?: number;
+      afterSequence?: number;
+      includeProcessed?: boolean;
+      correlationId?: string;
+      taskId?: string | null;
+    } = {},
+  ): { items: InboxRecord[]; nextCursor: number | null } {
+    IdSchema.parse(runId);
+    IdSchema.parse(sessionId);
+    const after = z
+        .number()
+        .int()
+        .nonnegative()
+        .parse(options.afterSequence ?? 0),
+      pageSize = limit(options.limit);
+    if (options.correlationId) IdSchema.parse(options.correlationId);
+    if (options.taskId != null) IdSchema.parse(options.taskId);
+    const rows = this.context.sqlite
+      .prepare(
+        `SELECT m.value,i.sequence,i.task_id,i.assigned_turn_id FROM message_inbox i JOIN messages m ON m.id=i.message_id WHERE i.run_id=? AND i.recipient_session_id=? AND i.sequence>? ${options.correlationId ? "AND json_extract(m.value,'$.correlationId')=?" : ''} ${options.taskId !== undefined ? 'AND (i.task_id IS NULL OR i.task_id=?)' : ''} ${options.includeProcessed ? '' : "AND m.state IN ('pending','delivered')"} ORDER BY i.sequence LIMIT ?`,
+      )
+      .all(
+        runId,
+        sessionId,
+        after,
+        ...(options.correlationId ? [options.correlationId] : []),
+        ...(options.taskId !== undefined ? [options.taskId] : []),
+        pageSize + 1,
+      ) as {
+      value: string;
+      sequence: number;
+      task_id: string | null;
+      assigned_turn_id: string | null;
+    }[];
+    const items = rows.slice(0, pageSize).map((row) => ({
+      message: parseEntity('message', JSON.parse(row.value)),
+      sequence: row.sequence,
+      taskId: row.task_id,
+      assignedTurnId: row.assigned_turn_id,
+    }));
+    return { items, nextCursor: rows.length > pageSize ? items.at(-1)!.sequence : null };
+  }
+  assignInboxToTurn(
+    turnId: string,
+    options: { limit?: number; messageIds?: string[]; now: string },
+  ): InboxRecord[] {
+    return this.context.transaction(() => {
+      const turn = this.context.sqlite
+        .prepare('SELECT value FROM turns WHERE id=?')
+        .get(IdSchema.parse(turnId)) as { value: string } | undefined;
+      if (!turn) throw new NotFoundError('Turn not found');
+      const value = parseEntity('agent_turn', JSON.parse(turn.value));
+      const messageIds = options.messageIds
+        ? z.array(IdSchema).max(200).parse(options.messageIds)
+        : null;
+      if (!['queued', 'running'].includes(value.state))
+        throw new ConflictError('Only eligible turns may receive inbox messages');
+      const rows = this.context.sqlite
+        .prepare(
+          `SELECT m.value,i.sequence,i.task_id,i.assigned_turn_id FROM message_inbox i JOIN messages m ON m.id=i.message_id WHERE i.run_id=? AND i.recipient_session_id=? AND m.state IN ('pending','delivered') AND (i.assigned_turn_id IS NULL OR i.assigned_turn_id=?) AND (i.task_id IS NULL OR i.task_id=?) AND json_extract(m.value,'$.correlationId')=? ${messageIds ? 'AND i.message_id IN (' + messageIds.map(() => '?').join(',') + ')' : ''} ORDER BY i.sequence LIMIT ?`,
+        )
+        .all(
+          value.runId,
+          value.sessionId,
+          turnId,
+          value.taskId,
+          value.correlationId,
+          ...(messageIds ?? []),
+          limit(options.limit ?? 100),
+        ) as {
+        value: string;
+        sequence: number;
+        task_id: string | null;
+        assigned_turn_id: string | null;
+      }[];
+      const records: InboxRecord[] = rows.map((row) => ({
+        message: parseEntity('message', JSON.parse(row.value)),
+        sequence: row.sequence,
+        taskId: row.task_id,
+        assignedTurnId: row.assigned_turn_id,
+      }));
+      const now = this.timestamp(options.now);
+      for (const record of records) {
+        this.context.sqlite
+          .prepare('UPDATE message_inbox SET assigned_turn_id=? WHERE message_id=?')
+          .run(turnId, record.message.id);
+        if (record.message.delivery === 'pending') {
+          const updated = { ...record.message, delivery: 'delivered' as const, deliveredAt: now };
+          this.context.sqlite
+            .prepare('UPDATE messages SET state=?,value=? WHERE id=?')
+            .run(updated.delivery, JSON.stringify(updated), updated.id);
+          record.message = updated;
+        }
+        record.assignedTurnId = turnId;
+      }
+      return records;
+    });
+  }
+  /** Trusted operator-confirmed completion only; compose with run/job reconciliation transaction. */
+  reconcileInboxTurn(turnId: string, options: { messageIds: string[]; now: string }): void {
+    const ids = z.array(IdSchema).max(200).parse(options.messageIds);
+    if (new Set(ids).size !== ids.length)
+      throw new ConflictError('Duplicate inbox reconciliation message');
+    const now = this.timestamp(options.now);
+    this.context.transaction(() => {
+      const row = this.context.sqlite
+        .prepare('SELECT value FROM turns WHERE id=?')
+        .get(IdSchema.parse(turnId)) as { value: string } | undefined;
+      if (!row) throw new NotFoundError('Turn not found');
+      const turn = parseEntity('agent_turn', JSON.parse(row.value));
+      if (turn.state !== 'interrupted')
+        throw new ConflictError('Only interrupted turns may reconcile inbox completion');
+      const records = ids.map((id) => {
+        const inbox = this.context.sqlite
+          .prepare(
+            'SELECT m.value,i.task_id,i.assigned_turn_id FROM message_inbox i JOIN messages m ON m.id=i.message_id WHERE i.message_id=?',
+          )
+          .get(id) as
+          { value: string; task_id: string | null; assigned_turn_id: string | null } | undefined;
+        if (!inbox) throw new NotFoundError('Inbox message not found');
+        const message = parseEntity('message', JSON.parse(inbox.value));
+        if (
+          message.runId !== turn.runId ||
+          message.recipient.sessionId !== turn.sessionId ||
+          message.correlationId !== turn.correlationId ||
+          (inbox.task_id !== null && inbox.task_id !== turn.taskId) ||
+          (inbox.assigned_turn_id !== null && inbox.assigned_turn_id !== turnId) ||
+          message.delivery === 'rejected' ||
+          (message.delivery === 'processed' && inbox.assigned_turn_id !== turnId)
+        )
+          throw new ConflictError('Inbox reconciliation message does not belong to this turn');
+        return message;
+      });
+      for (const message of records) {
+        if (message.delivery === 'processed') continue;
+        this.context.sqlite
+          .prepare('UPDATE message_inbox SET assigned_turn_id=? WHERE message_id=?')
+          .run(turnId, message.id);
+        const updated = {
+          ...message,
+          delivery: 'processed' as const,
+          deliveredAt: message.deliveredAt ?? now,
+          processedAt: now,
+        };
+        this.context.sqlite
+          .prepare('UPDATE messages SET state=?,value=? WHERE id=?')
+          .run(updated.delivery, JSON.stringify(updated), message.id);
+      }
+    });
+  }
+
+  private completeInboxTurn(turnId: string, now: string): void {
+    now = this.timestamp(now);
+    const rows = this.context.sqlite
+      .prepare(
+        "SELECT m.value FROM message_inbox i JOIN messages m ON m.id=i.message_id WHERE i.assigned_turn_id=? AND m.state='delivered'",
+      )
+      .all(IdSchema.parse(turnId)) as { value: string }[];
+    for (const row of rows) {
+      const message = parseEntity('message', JSON.parse(row.value));
+      const updated = { ...message, delivery: 'processed', processedAt: now };
+      this.context.sqlite
+        .prepare('UPDATE messages SET state=?,value=? WHERE id=?')
+        .run('processed', JSON.stringify(updated), message.id);
+    }
+  }
+  releaseInboxTurn(turnId: string): void {
+    this.context.sqlite
+      .prepare(
+        "UPDATE message_inbox SET assigned_turn_id=NULL WHERE assigned_turn_id=? AND message_id IN (SELECT id FROM messages WHERE state IN ('pending','delivered'))",
+      )
+      .run(IdSchema.parse(turnId));
+  }
+  recordRejected(input: {
+    id: string;
+    runId: string;
+    senderSessionId: string;
+    recipientNodeId: string | null;
+    reason: string;
+    occurredAt: string;
+    details: JsonObject;
+  }): void {
+    IdSchema.parse(input.id);
+    IdSchema.parse(input.runId);
+    IdSchema.parse(input.senderSessionId);
+    if (input.recipientNodeId !== null) IdSchema.parse(input.recipientNodeId);
+    z.string().min(1).max(256).parse(input.reason);
+    if (checkJsonBounds(input.details, 16_384).length)
+      throw new ConflictError('Rejection audit metadata exceeds bounds');
+    const value = JsonObjectSchema.parse(input.details);
+    this.context.sqlite
+      .prepare(
+        'INSERT INTO rejected_messages(id,run_id,sender_session_id,recipient_node_id,reason,occurred_at,value) VALUES(?,?,?,?,?,?,?)',
+      )
+      .run(
+        input.id,
+        input.runId,
+        input.senderSessionId,
+        input.recipientNodeId,
+        input.reason,
+        this.timestamp(input.occurredAt),
+        JSON.stringify(value),
+      );
+  }
+
+  listRejected(
+    runId: string,
+    options: { limit?: number; cursor?: string } = {},
+  ): { items: RejectedMessage[]; nextCursor: string | null } {
+    IdSchema.parse(runId);
+    const pageSize = limit(options.limit);
+    const cursor = options.cursor
+      ? z
+          .strictObject({ createdAt: UtcTimestampSchema, id: IdSchema })
+          .parse(
+            JSON.parse(
+              Buffer.from(z.string().max(1024).parse(options.cursor), 'base64url').toString('utf8'),
+            ),
+          )
+      : null;
+    if (cursor) {
+      UtcTimestampSchema.parse(cursor.createdAt);
+      IdSchema.parse(cursor.id);
+    }
+    const rows = this.context.sqlite
+      .prepare(
+        `SELECT id,run_id,sender_session_id,recipient_node_id,reason,occurred_at,value
+       FROM rejected_messages WHERE run_id=?
+       ${cursor ? 'AND (occurred_at>? OR (occurred_at=? AND id>?))' : ''}
+       ORDER BY occurred_at,id LIMIT ?`,
+      )
+      .all(
+        runId,
+        ...(cursor
+          ? [this.timestamp(cursor.createdAt), this.timestamp(cursor.createdAt), cursor.id]
+          : []),
+        pageSize + 1,
+      ) as {
+      id: string;
+      run_id: string;
+      sender_session_id: string;
+      recipient_node_id: string | null;
+      reason: string;
+      occurred_at: string;
+      value: string;
+    }[];
+    const items = rows.slice(0, pageSize).map((row) => ({
+      id: row.id,
+      runId: row.run_id,
+      senderSessionId: row.sender_session_id,
+      recipientNodeId: row.recipient_node_id,
+      reason: row.reason,
+      occurredAt: row.occurred_at,
+      details: JsonObjectSchema.parse(JSON.parse(row.value)),
+    }));
+    const last = items.at(-1);
+    return {
+      items,
+      nextCursor:
+        rows.length > pageSize && last
+          ? Buffer.from(JSON.stringify({ createdAt: last.occurredAt, id: last.id })).toString(
+              'base64url',
+            )
+          : null,
+    };
   }
 
   getMessage(id: string): MessageEnvelope {

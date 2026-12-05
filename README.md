@@ -46,6 +46,13 @@ executor. The basic execution page uses real persisted run state and exposes
 pause/resume/cancel. See [execution guide](docs/EXECUTING_SWARMS.md) and
 [implementation status](docs/IMPLEMENTATION_STATUS.md) for verification and open findings.
 
+SWARM-010 collaboration is implemented and undergoing final verification. Strict
+structured actions, durable ordered inboxes, task delegation, bounded review and
+revision, operation-bound communication approvals and rejection audits extend the
+same engine. The execution page inspects actual tasks, message history, inboxes
+and rejected operations. See the [collaboration guide](docs/AGENT_COLLABORATION.md)
+and [implementation status](docs/IMPLEMENTATION_STATUS.md) for evidence and gates.
+
 The custom runtime profile remains configuration-only; real OpenAI/Codex adapters
 arrive in SWARM-012/013. The tool catalog is empty. Unknown runtime/tool/workspace/
 credential references block swarm publication. Execution also validates actual

@@ -216,3 +216,16 @@ wall-time duration, recovery, and completion decisions, and the
 [execution guide](EXECUTING_SWARMS.md) for the current operational surface.
 Earlier sections distinguish the pure SWARM-007/008 foundations from this new
 runtime layer. Final acceptance is evidence-backed in implementation status.
+
+## SWARM-010 collaboration semantics
+
+Task activations group node, correlation and task. Omitted action task IDs resolve
+only the current activation, never the session's most recently handled task.
+Fresh explicit task triggers materialize configured typed defaults into that
+exact group; unrelated pending values cannot satisfy it. Passive startup defaults
+are readiness configuration rather than an unscheduled work obligation.
+Inbox assignment is durable and processing occurs only with a successful fenced
+result or validated operator reconciliation. Denials preserve audit records outside
+rolled-back effects. Review revisions increment exactly once and remain bounded.
+Unresolved tasks and approval continuations prevent false completion. See
+[ADR0010](adr/0010-durable-collaboration.md) for the persistence and approval design.

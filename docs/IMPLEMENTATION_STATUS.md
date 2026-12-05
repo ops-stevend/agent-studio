@@ -68,8 +68,26 @@ Implemented: **9/20**. Independently accepted: **9/20**. Completion: **45%**.
   outside their rolled-back transaction. Approval continuation must not rerun AI.
 - Only simulated demo runtime available. Actual SDK integrations remain012/013.
 - Root alone runs shared builds/browser; never build during Playwright.
-- Next: agree exact action and persistence interfaces, implement010, verify and
-  independently review; push meaningful checkpoints and merge only after CI.
+- Implementation now includes strict13actions, legal task transitions, durable
+  inbox sequence/assignment/processing, immutable rejection audit, task-aware
+  engine actions and exact approval continuations. Demo metadata/executor and
+  basic execution UI inspect task/history/inbox/rejection records.
+- Independent engine/database-domain/API-UI reviews ACCEPTED. E010-01/02 fixed
+  with unchanged probes plus task/default/override/revision isolation tests.
+- Final local verification: 369 unit/integration tests in44files,27.62s;
+  full typecheck/lint/build pass. Complete20-testChromium suite currentlyrunning.
+- Build warnings: mainchunk503.13kB raw (155.92kB gzip), above500kB warning;
+  existing dependency directivewarning retained. No thresholds suppressed.
+- New RESTcollaboration2tests pass realpublished5turnloop revision1. Engine95tests
+  independently rerun; DB/domain56tests; API/demo19tests. No liveAIclaims.
+- Rootownsserver/shared/demo/UI/docs; current codefrozen. Initialusage-limit
+  interruption recovered; delegates completed domain/database/engine work and
+  bounded independent reviews. Allspecs/plans/reports remain repo durablecontext.
+- Gitcheckpoint26f3585 plan pushed; implementation checkpoint next whilebrowser
+  verifies. Plan010, ADR0010, collaborationguide and completionreport saved.
+- Next: finishbrowservisualverification, updateaccurateacceptance, pushcheckpoint,
+  requireCI, ready/mergePR, syncmain anddeletebranch, continueSWARM-011. No010
+  criteria accepted in tracker untilbrowsergate passes.
 
 ## Local tooling and authorization
 

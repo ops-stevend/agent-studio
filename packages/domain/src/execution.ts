@@ -9,7 +9,13 @@ import {
   MessageTypeSchema,
   ArtifactReferenceSchema,
 } from './common.js';
-import { RunStateSchema, AgentSessionStateSchema, AgentTurnStateSchema } from './lifecycle.js';
+import {
+  RunStateSchema,
+  AgentSessionStateSchema,
+  AgentTurnStateSchema,
+  TaskStateSchema,
+} from './lifecycle.js';
+export { TaskStateSchema } from './lifecycle.js';
 
 const NullableId = IdSchema.nullable().default(null);
 const NonnegativeInt = z.number().int().nonnegative();
@@ -25,6 +31,7 @@ export const AgentIdentitySchema = z.strictObject({
   sessionId: IdSchema,
   nodeId: IdSchema,
 });
+export type AgentIdentity = z.infer<typeof AgentIdentitySchema>;
 /** Shape only: authoritative sender identity must be supplied by authenticated execution context. */
 export const ExecutionIdentitySchema = z.discriminatedUnion('kind', [
   AgentIdentitySchema,
@@ -99,18 +106,6 @@ export const AgentTurnSchema = z.strictObject({
 });
 export type AgentTurn = z.infer<typeof AgentTurnSchema>;
 
-export const TaskStateSchema = z.enum([
-  'queued',
-  'assigned',
-  'acknowledged',
-  'in_progress',
-  'awaiting_review',
-  'revision_requested',
-  'blocked',
-  'completed',
-  'failed',
-  'cancelled',
-]);
 export const TaskSchema = z
   .strictObject({
     id: IdSchema,
@@ -136,6 +131,7 @@ export const TaskSchema = z
       )
       .default([]),
     revisionCount: NonnegativeInt.default(0),
+    submissionSummary: z.string().max(16_384).nullable().default(null),
     limits: ExecutionLimitsSchema,
     completionVerdict: z.enum(['accepted', 'rejected', 'failed']).nullable().default(null),
     ...Times,

@@ -7,6 +7,8 @@ import {
   IdSchema,
   PublishedAgentDefinitionSchema,
   MessageEnvelopeSchema,
+  OrchestrationActionsSchema,
+  type MessageEnvelope,
   type PublishedAgentDefinition,
   type PublishedRunSnapshot,
   type JsonObject,
@@ -32,6 +34,7 @@ import {
 } from '@swarm-studio/database';
 import { projectConnectionPayload, applyMapping, routePayload } from './flow-operators.js';
 import { evaluateCommunication } from './communication-policy.js';
+import { ActionRejected, applyOrchestrationActions } from './collaboration-actions.js';
 import { RuntimeExecutionError } from './runtime-error.js';
 import {
   checkpointJson,
@@ -49,6 +52,7 @@ type Activation = {
   messageIds: string[];
   turnId: string | null;
   partial: boolean;
+  taskId?: string | null;
 };
 const terminal = (state: RunState): boolean => ['completed', 'failed', 'cancelled'].includes(state);
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -331,7 +335,8 @@ export class ExecutionEngine {
               correlationId,
               value,
               trigger: mode !== 'manual' && mode !== 'message',
-              required: port.required,
+              // Passive configured defaults establish readiness, not an unscheduled work obligation.
+              required: mode === 'manual' || mode === 'message' ? false : port.required,
             });
         }
         if (!ports.length && (!agent || mode === 'required_inputs' || mode === 'any_input'))
@@ -399,24 +404,58 @@ export class ExecutionEngine {
       const groups = new Set([
         ...state.inputs
           .filter((item) => item.nodeId === node.nodeId && item.trigger)
-          .map((item) => item.correlationId),
+          .map((item) => JSON.stringify([item.correlationId, item.taskId ?? null])),
         ...state.triggers
           .filter((item) => item.nodeId === node.nodeId)
-          .map((item) => item.correlationId),
+          .map((item) => JSON.stringify([item.correlationId, item.taskId ?? null])),
       ]);
-      for (const correlationId of groups) {
-        const pending = state.inputs.filter(
-          (item) => item.nodeId === node.nodeId && item.correlationId === correlationId,
+      for (const group of groups) {
+        const [correlationId, taskId] = JSON.parse(group) as [string, string | null];
+        let pending = state.inputs.filter(
+          (item) =>
+            item.nodeId === node.nodeId &&
+            item.correlationId === correlationId &&
+            (item.taskId ?? null) === taskId,
         );
         const triggers = state.triggers.filter(
-          (item) => item.nodeId === node.nodeId && item.correlationId === correlationId,
+          (item) =>
+            item.nodeId === node.nodeId &&
+            item.correlationId === correlationId &&
+            (item.taskId ?? null) === taskId,
         );
         if (agent?.activation.mode === 'manual' && !triggers.length) continue;
         if (
           agent?.activation.mode === 'message' &&
-          !triggers.some((item) => item.messageIds.length)
+          !triggers.some((item) => item.messageIds.length || item.explicit)
         )
           continue;
+        // A fresh, durable task trigger may use configured typed defaults. These values
+        // stay inside this exact task/correlation group and never create a trigger.
+        if (agent && taskId !== null && triggers.length) {
+          const defaults =
+            snapshot.swarm.agentNodes.find((item) => item.id === node.nodeId)?.overrides
+              .inputDefaults ?? {};
+          for (const port of ports) {
+            if (pending.some((item) => item.portId === port.id)) continue;
+            const value = Object.hasOwn(defaults, port.id) ? defaults[port.id] : port.default;
+            if (value !== undefined)
+              this.addInput(snapshot, state, {
+                nodeId: node.nodeId,
+                portId: port.id,
+                correlationId,
+                taskId,
+                value,
+                trigger: false,
+                required: port.required,
+              });
+          }
+          pending = state.inputs.filter(
+            (item) =>
+              item.nodeId === node.nodeId &&
+              item.correlationId === correlationId &&
+              (item.taskId ?? null) === taskId,
+          );
+        }
         const missing = ports.filter(
           (port) => port.required && !pending.some((item) => item.portId === port.id),
         );
@@ -471,6 +510,7 @@ export class ExecutionEngine {
         const activation: Activation = {
           nodeId: node.nodeId,
           correlationId,
+          taskId,
           inputs: objectEntries(inputs),
           messageIds: triggers.flatMap((item) => item.messageIds),
           turnId,
@@ -483,12 +523,17 @@ export class ExecutionEngine {
             sessionId: node.sessionId,
             nodeId: node.nodeId,
             correlationId,
+            taskId,
             sequence: node.activations,
             state: 'queued',
             inputs: activation.inputs,
             createdAt: this.iso(),
             updatedAt: this.iso(),
           });
+        }
+        if (turnId) {
+          const inbox = this.queue.assignInboxToTurn(turnId, { now: this.iso(), limit: 200 });
+          activation.messageIds = inbox.map((item) => item.message.id);
         }
         this.queue.createJob({
           id: randomUUID(),
@@ -521,7 +566,7 @@ export class ExecutionEngine {
         now: this.iso(),
         leaseMs: this.leaseMs,
         globalConcurrency: this.globalConcurrency,
-        kinds: ['swarm.activation'],
+        kinds: ['swarm.activation', 'swarm.continuation'],
       });
       if (!lease) break;
       leases.push(lease);
@@ -548,10 +593,10 @@ export class ExecutionEngine {
         for (const approval of [...state.approvals])
           if (this.now() >= approval.deadline) {
             const current = this.runtime.getVersioned('approval', approval.id);
-            if (current?.value.state === 'pending')
+            if (current && ['pending', 'approved'].includes(current.value.state))
               this.runtime.update(
                 'approval',
-                { ...current.value, state: 'expired' },
+                { ...current.value, state: 'expired', decision: null },
                 current.revision,
               );
             state.approvals = state.approvals.filter((item) => item.id !== approval.id);
@@ -583,10 +628,19 @@ export class ExecutionEngine {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       const { snapshot } = this.load(lease.job.runId);
-      const agent = this.agent(snapshot, activation.nodeId);
+      const agent =
+        lease.job.kind === 'swarm.continuation'
+          ? undefined
+          : this.agent(snapshot, activation.nodeId);
       this.database.transaction(() => {
         if (activation.turnId) {
           const old = this.runtime.get('agent_turn', activation.turnId)!;
+          if (activation.messageIds.length)
+            this.queue.assignInboxToTurn(activation.turnId, {
+              messageIds: activation.messageIds,
+              now: this.iso(),
+              limit: 200,
+            });
           if (old.state === 'queued')
             this.turn(activation.turnId, 'running', { startedAt: this.iso() });
           if (lease.job.sessionId) {
@@ -616,6 +670,15 @@ export class ExecutionEngine {
           agent: deepFreeze(clone(agent)) as PublishedAgentDefinition,
           inputs: clone(activation.inputs),
           messages: activation.messageIds.map((id) => this.queue.getMessage(id)),
+          currentTask: activation.taskId
+            ? (deepFreeze(
+                clone(this.runtime.get('task', activation.taskId)!),
+              ) as import('@swarm-studio/domain').Task)
+            : null,
+          inbox: activation.messageIds.map((id) => ({
+            message: this.queue.getMessage(id),
+            taskId: this.inboxTask(lease.job.runId, lease.job.sessionId!, id),
+          })),
           attempt: lease.job.attempts,
           turnIndex: turn.sequence,
           signal: abort.signal,
@@ -643,10 +706,16 @@ export class ExecutionEngine {
             else abort.signal.addEventListener('abort', cancelled, { once: true });
           }),
         ]);
-      } else result = this.controlResult(lease.job.runId, snapshot, activation);
+      } else
+        result =
+          lease.job.kind === 'swarm.continuation'
+            ? { outputs: {}, completion: 'completed' }
+            : this.controlResult(lease.job.runId, snapshot, activation);
       this.queue.commitLease(lease, this.iso(), () => {
         const { state, snapshot: currentSnapshot } = this.load(lease.job.runId);
-        this.commitResult(lease.job, activation, currentSnapshot, state, result);
+        if (lease.job.kind === 'swarm.continuation')
+          this.continueApproval(lease.job, currentSnapshot, state);
+        else this.commitResult(lease.job, activation, currentSnapshot, state, result);
         this.schedule(lease.job.runId, currentSnapshot, state);
         this.save(lease.job.runId, state);
       });
@@ -660,6 +729,21 @@ export class ExecutionEngine {
         this.run(lease.job.runId).state === 'cancelling'
       )
         return false;
+      if (
+        error instanceof ActionRejected ||
+        (error instanceof Error && error.name === 'ZodError')
+      ) {
+        if (lease.job.sessionId)
+          this.queue.recordRejected({
+            id: randomUUID(),
+            runId: lease.job.runId,
+            senderSessionId: lease.job.sessionId,
+            recipientNodeId: error instanceof ActionRejected ? error.recipientNodeId : null,
+            reason: error instanceof ActionRejected ? error.code : 'action.invalid',
+            occurredAt: this.iso(),
+            details: { jobId: lease.job.id, turnId: activation.turnId },
+          });
+      }
       try {
         this.executionFailure(lease, activation, error);
       } catch (failure) {
@@ -712,15 +796,58 @@ export class ExecutionEngine {
       !['completed', 'waiting_for_input'].includes(String(normalized.completion)) ||
       !Object.hasOwn(normalized, 'outputs')
     )
-      throw new Error('Malformed runtime result');
-    const outputs = json(normalized.outputs);
+      throw new ActionRejected('result.invalid');
+    if (
+      Object.keys(normalized).some(
+        (key) => !['outputs', 'messages', 'completion', 'actions'].includes(key),
+      )
+    )
+      throw new ActionRejected('result.invalid');
+    const legacy = normalized.messages ?? [];
+    if (!Array.isArray(legacy)) throw new ActionRejected('message.invalid');
+    const legacyActions = legacy.map((value) => {
+      if (
+        value === null ||
+        typeof value !== 'object' ||
+        Array.isArray(value) ||
+        Object.keys(value).some((key) => !['recipientNodeId', 'type', 'payload'].includes(key))
+      )
+        throw new ActionRejected('message.invalid');
+      return {
+        type: 'send_message',
+        recipientNodeId: value.recipientNodeId,
+        messageType: value.type,
+        payload: value.payload,
+      };
+    });
+    if (normalized.actions !== undefined && !Array.isArray(normalized.actions))
+      throw new ActionRejected('action.invalid');
+    const actions = OrchestrationActionsSchema.parse([
+      ...Object.entries(json(normalized.outputs)).map(([portId, value]) => ({
+        type: 'emit_output',
+        portId,
+        value,
+      })),
+      ...legacyActions,
+      ...((normalized.actions ?? ([] as JsonValue[])) as JsonValue[]),
+    ]);
+    const outputs: JsonObject = {};
+    for (const action of actions)
+      if (action.type === 'emit_output') {
+        if (Object.hasOwn(outputs, action.portId)) throw new ActionRejected('output.duplicate');
+        outputs[action.portId] = action.value;
+      }
     const completion = normalized.completion as RuntimeResult['completion'];
     const control = this.control(snapshot, activation.nodeId);
     const ports = this.ports(snapshot, activation.nodeId, 'output');
     for (const [portId, value] of Object.entries(outputs)) {
       const port = ports.find((port) => port.id === portId);
-      if (!port) throw new Error('Runtime returned an undeclared output port');
-      this.validateValue(port, value);
+      if (!port) throw new ActionRejected('output.undeclared');
+      try {
+        this.validateValue(port, value);
+      } catch {
+        throw new ActionRejected('output.invalid_payload');
+      }
     }
     if (
       completion === 'completed' &&
@@ -728,7 +855,7 @@ export class ExecutionEngine {
     )
       for (const port of ports)
         if (port.required && !Object.hasOwn(outputs, port.id))
-          throw new Error(`Runtime omitted required output ${port.id}`);
+          throw new ActionRejected('output.required');
     const node = state.nodes.find((item) => item.nodeId === activation.nodeId)!;
     if (control?.kind === 'human_approval') {
       const id = randomUUID();
@@ -736,13 +863,14 @@ export class ExecutionEngine {
         nodeId: control.id,
         correlationId: activation.correlationId,
         inputs: activation.inputs,
+        taskId: activation.taskId ?? null,
       });
       const fingerprint = createHash('sha256').update(JSON.stringify(parameters)).digest('hex');
       const deadline = this.now() + control.timeoutMs;
       this.runtime.createApproval({
         id,
         runId: job.runId,
-        taskId: null,
+        taskId: activation.taskId ?? null,
         requester: { kind: 'system', componentId: 'execution-engine' },
         source: 'control_node',
         operation: { id: job.id, kind: 'control.approve', parameters, fingerprint },
@@ -758,6 +886,7 @@ export class ExecutionEngine {
         nodeId: control.id,
         correlationId: activation.correlationId,
         inputs: activation.inputs,
+        taskId: activation.taskId ?? null,
         deadline,
         fingerprint,
       });
@@ -766,23 +895,71 @@ export class ExecutionEngine {
       node.completed = completion === 'completed';
       node.waiting = completion === 'waiting_for_input';
       if (control?.kind === 'end') state.end = control.outcome;
-      for (const [portId, value] of Object.entries(outputs))
-        this.output(
-          job.runId,
-          snapshot,
-          state,
-          activation,
-          portId,
-          value,
-          completion === 'completed',
+      const agent = this.agent(snapshot, activation.nodeId);
+      if (agent && job.sessionId)
+        applyOrchestrationActions(
+          {
+            database: this.database,
+            runId: job.runId,
+            jobId: job.id,
+            nodeId: activation.nodeId,
+            sessionId: job.sessionId,
+            taskId: activation.taskId ?? null,
+            now: this.iso(),
+            agent,
+            agentForNode: (nodeId) => {
+              const target = this.agent(snapshot, nodeId);
+              const sessionId = state.nodes.find((item) => item.nodeId === nodeId)?.sessionId;
+              return target && sessionId ? { agent: target, sessionId } : undefined;
+            },
+            send: (recipientNodeId, type, payload, taskId, position) =>
+              this.sendMessage(
+                job,
+                activation,
+                snapshot,
+                state,
+                { recipientNodeId, type, payload },
+                taskId,
+                position,
+              ),
+            emit: (portId, value) =>
+              this.output(
+                job.runId,
+                snapshot,
+                state,
+                activation,
+                portId,
+                value,
+                completion === 'completed',
+              ),
+            requestHuman: (action, taskId, position) =>
+              this.createAgentApproval(
+                job,
+                activation,
+                state,
+                'agent_request',
+                json({ type: action.type, reason: action.reason, details: action.details, taskId }),
+                taskId,
+                position,
+                action.reason,
+                action.artifacts,
+              ),
+            event: (type, payload) =>
+              this.event(job.runId, type, payload, activation.correlationId),
+          },
+          actions,
         );
-      this.messages(
-        job,
-        activation,
-        snapshot,
-        state,
-        (normalized.messages ?? []) as unknown as NonNullable<RuntimeResult['messages']>,
-      );
+      else
+        for (const [portId, value] of Object.entries(outputs))
+          this.output(
+            job.runId,
+            snapshot,
+            state,
+            activation,
+            portId,
+            value,
+            completion === 'completed',
+          );
     }
     if (activation.turnId)
       this.turn(activation.turnId, 'completed', { outputs, endedAt: this.iso() });
@@ -848,7 +1025,8 @@ export class ExecutionEngine {
               !(
                 item.nodeId === edge.target.nodeId &&
                 item.portId === edge.target.portId &&
-                item.correlationId === correlationId
+                item.correlationId === correlationId &&
+                (item.taskId ?? null) === (activation.taskId ?? null)
               ),
           );
         this.addInput(snapshot, state, {
@@ -856,6 +1034,7 @@ export class ExecutionEngine {
           portId: edge.target.portId,
           correlationId,
           value: projection.value.payload!,
+          taskId: activation.taskId ?? null,
           trigger: edge.activation !== 'none',
           required: edge.required,
         });
@@ -867,46 +1046,50 @@ export class ExecutionEngine {
         );
       }
   }
-  private messages(
+  private inboxTask(runId: string, sessionId: string, messageId: string): string | null {
+    let afterSequence: number | undefined;
+    do {
+      const page = this.queue.listInbox(runId, sessionId, {
+        limit: 200,
+        includeProcessed: true,
+        ...(afterSequence ? { afterSequence } : {}),
+      });
+      const record = page.items.find((item) => item.message.id === messageId);
+      if (record) return record.taskId;
+      afterSequence = page.nextCursor ?? undefined;
+    } while (afterSequence !== undefined);
+    throw new ActionRejected('inbox.unavailable');
+  }
+  private sendMessage(
     job: DurableJob,
     activation: Activation,
     snapshot: Snapshot,
     state: EngineCheckpoint,
-    messages: NonNullable<RuntimeResult['messages']>,
+    proposed: { recipientNodeId: string; type: MessageEnvelope['type']; payload: JsonValue },
+    taskId: string | null,
+    position: number,
+    approved?: { id: string; message: MessageEnvelope },
   ): void {
-    if (!Array.isArray(messages)) throw new Error('Malformed runtime messages');
-    const senderNode = state.nodes.find((item) => item.nodeId === activation.nodeId)!;
-    if (messages.length && !senderNode.sessionId)
-      throw new Error('Controls cannot send agent messages');
-    for (const [index, proposed] of messages.entries()) {
-      const senderLimit = this.agent(snapshot, activation.nodeId)!.limits.maxMessages;
-      const senderCount = state.channelUsage
-        .filter((item) =>
-          snapshot.swarm.communicationChannels.some(
-            (channel) => channel.id === item.channelId && channel.senderId === activation.nodeId,
-          ),
-        )
-        .reduce((sum, item) => sum + item.timestamps.length, 0);
-      if (senderCount >= senderLimit) throw new Error('Agent message limit exhausted');
-      const recipientNode = state.nodes.find((item) => item.nodeId === proposed.recipientNodeId);
-      if (!recipientNode?.sessionId) throw new Error('Unknown message recipient');
-      if (
-        state.channelUsage.reduce((sum, item) => sum + item.timestamps.length, 0) >=
-        this.run(job.runId).limits.maxMessages
-      )
-        throw new Error('Run message limit exhausted');
-      const sender = {
-        kind: 'agent' as const,
-        runId: job.runId,
-        nodeId: activation.nodeId,
-        sessionId: senderNode.sessionId!,
-      };
-      const channel = snapshot.swarm.communicationChannels.find(
-        (item) => item.senderId === activation.nodeId && item.recipientId === recipientNode.nodeId,
-      );
-      const usage = state.channelUsage.find((item) => item.channelId === channel?.id);
-      const message = MessageEnvelopeSchema.parse({
-        id: `${job.id}.${index}`,
+    const senderNode = state.nodes.find((item) => item.nodeId === activation.nodeId);
+    if (!senderNode?.sessionId) throw new ActionRejected('communication.sender');
+    const recipientNode = state.nodes.find((item) => item.nodeId === proposed.recipientNodeId);
+    if (!recipientNode?.sessionId)
+      throw new ActionRejected('communication.recipient', proposed.recipientNodeId);
+    const sender = {
+      kind: 'agent' as const,
+      runId: job.runId,
+      nodeId: activation.nodeId,
+      sessionId: senderNode.sessionId,
+    };
+    const channel = snapshot.swarm.communicationChannels.find(
+      (item) =>
+        item.senderId === activation.nodeId && item.recipientId === proposed.recipientNodeId,
+    );
+    const usage = state.channelUsage.find((item) => item.channelId === channel?.id);
+    const message =
+      approved?.message ??
+      MessageEnvelopeSchema.parse({
+        id: `${job.id}.message.${position}`,
         runId: job.runId,
         correlationId: activation.correlationId,
         causationId: activation.turnId,
@@ -921,51 +1104,221 @@ export class ExecutionEngine {
         payload: proposed.payload,
         createdAt: this.iso(),
       });
-      const decision = evaluateCommunication(snapshot.swarm.communicationChannels, message, {
-        runId: job.runId,
-        swarm: this.run(job.runId).swarm,
-        authenticatedSender: sender,
-        sessions: state.nodes
-          .filter((item) => item.sessionId)
-          .map((item) => ({
-            kind: 'agent',
-            runId: job.runId,
-            nodeId: item.nodeId,
-            sessionId: item.sessionId!,
-          })),
-        nowMs: this.now(),
-        usage: {
-          runId: job.runId,
-          channelId: channel?.id ?? 'missing',
-          acceptedCount: usage?.timestamps.length ?? 0,
-          recentAcceptedAtMs: usage?.timestamps ?? [],
-        },
-        policyApproval: null,
-        approval: null,
+    // Pending exact operations reserve their channel and global budget until continued or denied.
+    const reservations = state.approvals
+      .filter((item) => item.kind === 'communication' && item.id !== approved?.id)
+      .map((item) => {
+        const parameters = json(item.operation!.parameters);
+        const reservedChannel = json(parameters.channel);
+        const reservedMessage = MessageEnvelopeSchema.parse(parameters.message);
+        return {
+          channelId: reservedChannel.id,
+          senderNodeId:
+            reservedMessage.sender.kind === 'agent' ? reservedMessage.sender.nodeId : null,
+          at: Date.parse(reservedMessage.createdAt),
+        };
       });
-      if (decision.status !== 'authorized')
-        throw new Error(
-          decision.status === 'denied'
-            ? decision.diagnostics.map((item) => item.code).join(',')
-            : 'Communication requires human approval; messaging approvals arrive in SWARM-010/016',
-        );
-      const accepted = decision.operation.parameters.message;
-      this.queue.routeMessageWithJob(accepted);
-      if (usage) usage.timestamps.push(this.now());
-      else state.channelUsage.push({ channelId: decision.channelId, timestamps: [this.now()] });
-      if (decision.activatesRecipient)
-        state.triggers.push({
-          nodeId: recipientNode.nodeId,
-          correlationId: activation.correlationId,
-          messageIds: [accepted.id],
-        });
-      this.event(
-        job.runId,
-        'message.accepted',
-        { messageId: accepted.id, channelId: decision.channelId },
-        activation.correlationId,
+    const channelReservations = reservations.filter((item) => item.channelId === channel?.id);
+    const senderCount = state.channelUsage
+      .filter((item) =>
+        snapshot.swarm.communicationChannels.some(
+          (channel) => channel.id === item.channelId && channel.senderId === activation.nodeId,
+        ),
+      )
+      .reduce((sum, item) => sum + item.timestamps.length, 0);
+    if (
+      senderCount + reservations.filter((item) => item.senderNodeId === activation.nodeId).length >=
+        this.agent(snapshot, activation.nodeId)!.limits.maxMessages ||
+      state.channelUsage.reduce((sum, item) => sum + item.timestamps.length, 0) +
+        reservations.length >=
+        this.run(job.runId).limits.maxMessages
+    )
+      throw new ActionRejected('communication.limit', proposed.recipientNodeId);
+    const approval = approved ? this.runtime.get('approval', approved.id) : null;
+    const decision = evaluateCommunication(snapshot.swarm.communicationChannels, message, {
+      runId: job.runId,
+      swarm: this.run(job.runId).swarm,
+      authenticatedSender: sender,
+      sessions: state.nodes
+        .filter((item) => item.sessionId)
+        .map((item) => ({
+          kind: 'agent',
+          runId: job.runId,
+          nodeId: item.nodeId,
+          sessionId: item.sessionId!,
+        })),
+      nowMs: this.now(),
+      usage: {
+        runId: job.runId,
+        channelId: channel?.id ?? 'missing',
+        acceptedCount: (usage?.timestamps.length ?? 0) + channelReservations.length,
+        recentAcceptedAtMs: [
+          ...(usage?.timestamps ?? []),
+          ...channelReservations.map((item) => item.at),
+        ],
+      },
+      policyApproval: null,
+      approval: approval
+        ? {
+            id: approval.id,
+            state: approval.state,
+            expiresAtMs: approval.expiresAt === null ? null : Date.parse(approval.expiresAt),
+            operation: approval.operation.parameters,
+          }
+        : null,
+    });
+    if (decision.status === 'denied')
+      throw new ActionRejected(
+        decision.diagnostics.map((item) => item.code).join(','),
+        proposed.recipientNodeId,
+      );
+    if (decision.status === 'approval_required') {
+      this.createAgentApproval(
+        job,
+        activation,
+        state,
+        'communication',
+        json(decision.operation),
+        taskId,
+        position,
+        'Authorize this exact agent message',
+        [],
+      );
+      return;
+    }
+    this.queue.routeMessageWithJob(decision.operation.parameters.message, undefined, { taskId });
+    if (usage) usage.timestamps.push(this.now());
+    else state.channelUsage.push({ channelId: decision.channelId, timestamps: [this.now()] });
+    if (decision.effects.consumeApprovalId) {
+      const record = this.runtime.getVersioned('approval', decision.effects.consumeApprovalId)!;
+      this.runtime.update(
+        'approval',
+        { ...record.value, state: 'consumed', consumedAt: this.iso() },
+        record.revision,
       );
     }
+    if (decision.activatesRecipient)
+      state.triggers.push({
+        nodeId: recipientNode.nodeId,
+        correlationId: activation.correlationId,
+        taskId,
+        messageIds: [message.id],
+      });
+    this.event(
+      job.runId,
+      'message.accepted',
+      { messageId: message.id, channelId: decision.channelId },
+      activation.correlationId,
+    );
+  }
+  private createAgentApproval(
+    job: DurableJob,
+    activation: Activation,
+    state: EngineCheckpoint,
+    kind: 'communication' | 'agent_request',
+    operation: JsonObject,
+    taskId: string | null,
+    position: number,
+    reason: string,
+    artifacts: import('@swarm-studio/domain').ArtifactReference[],
+  ): void {
+    const id = `${job.id}.approval.${position}`;
+    const fingerprint = createHash('sha256').update(JSON.stringify(operation)).digest('hex');
+    const deadline =
+      Date.parse(this.run(job.runId).createdAt) + this.run(job.runId).limits.maxDurationMs;
+    const node = state.nodes.find((item) => item.nodeId === activation.nodeId)!;
+    this.runtime.createApproval({
+      id,
+      runId: job.runId,
+      taskId,
+      requester: {
+        kind: 'agent',
+        runId: job.runId,
+        nodeId: activation.nodeId,
+        sessionId: node.sessionId!,
+      },
+      source: kind === 'communication' ? 'communication' : 'agent_escalation',
+      operation: {
+        id: `${job.id}.operation.${position}`,
+        kind: kind === 'communication' ? 'communication.send' : 'agent.request',
+        parameters: operation,
+        fingerprint,
+      },
+      reason,
+      artifacts,
+      createdAt: this.iso(),
+      expiresAt: this.iso(deadline),
+      onExpiry: 'reject',
+      state: 'pending',
+    });
+    state.approvals.push({
+      id,
+      nodeId: activation.nodeId,
+      correlationId: activation.correlationId,
+      inputs: {},
+      deadline,
+      fingerprint,
+      kind,
+      taskId,
+      operation,
+    });
+    node.waiting = true;
+    this.event(job.runId, 'approval.requested', { approvalId: id, kind }, activation.correlationId);
+  }
+  private continueApproval(job: DurableJob, snapshot: Snapshot, state: EngineCheckpoint): void {
+    const approvalId = IdSchema.parse(job.payload.approvalId);
+    const record = this.runtime.getVersioned('approval', approvalId);
+    if (
+      !record ||
+      record.value.runId !== job.runId ||
+      record.value.state !== 'approved' ||
+      (record.value.expiresAt !== null && this.now() >= Date.parse(record.value.expiresAt))
+    )
+      throw new ActionRejected('approval.invalid');
+    if (
+      record.value.requester.kind !== 'agent' ||
+      record.value.requester.nodeId !== job.payload.nodeId ||
+      record.value.requester.sessionId !== job.sessionId ||
+      record.value.taskId !== (job.payload.taskId ?? null)
+    )
+      throw new ActionRejected('approval.context');
+    const recordFingerprint = createHash('sha256')
+      .update(JSON.stringify(record.value.operation.parameters))
+      .digest('hex');
+    if (
+      recordFingerprint !== record.value.operation.fingerprint ||
+      job.payload.fingerprint !== recordFingerprint
+    )
+      throw new ActionRejected('approval.mutated');
+    const activation = job.payload as unknown as Activation;
+    if (record.value.operation.kind === 'communication.send') {
+      const operation = record.value.operation.parameters;
+      const parameters = json(operation.parameters);
+      const message = MessageEnvelopeSchema.parse(parameters.message);
+      if (message.correlationId !== activation.correlationId)
+        throw new ActionRejected('approval.context');
+      this.sendMessage(
+        job,
+        activation,
+        snapshot,
+        state,
+        { recipientNodeId: message.recipient.nodeId, type: message.type, payload: message.payload },
+        activation.taskId ?? null,
+        0,
+        { id: approvalId, message },
+      );
+    } else if (record.value.operation.kind === 'agent.request') {
+      this.runtime.update(
+        'approval',
+        { ...record.value, state: 'consumed', consumedAt: this.iso() },
+        record.revision,
+      );
+      this.event(job.runId, 'agent.request_resolved', { approvalId }, activation.correlationId);
+    } else throw new ActionRejected('approval.operation');
+    state.approvals = state.approvals.filter((item) => item.id !== approvalId);
+    const node = state.nodes.find((item) => item.nodeId === activation.nodeId)!;
+    node.waiting = state.approvals.some((item) => item.nodeId === node.nodeId);
+    if (node.sessionId && !node.waiting) this.session(node.sessionId, 'ready');
   }
   private executionFailure(lease: JobLease, activation: Activation, error: unknown): void {
     this.database.transaction(() => {
@@ -1199,7 +1552,25 @@ export class ExecutionEngine {
         : condition === 'outputs_ready'
           ? outputsReady
           : allTerminal;
-    if (evidence && !requiredPending.length && !waiting && !state.triggers.length) {
+    const tasks = this.allRecords('task', runId);
+    if (tasks.some((task) => task.state === 'failed')) {
+      this.fail(
+        runId,
+        'task.failed',
+        'A delegated task failed or exhausted its review limit',
+        state,
+      );
+      this.save(runId, state);
+      return;
+    }
+    const unresolvedTasks = tasks.some((task) => !['completed', 'cancelled'].includes(task.state));
+    if (
+      evidence &&
+      !unresolvedTasks &&
+      !requiredPending.length &&
+      !waiting &&
+      !state.triggers.length
+    ) {
       for (const node of state.nodes)
         if (inactive.has(node.nodeId)) {
           node.skipped = true;
@@ -1220,7 +1591,7 @@ export class ExecutionEngine {
     }
     const diagnostics: EngineDiagnostic[] = [];
     let futureTimeout = false;
-    let external = waiting;
+    let external = waiting || unresolvedTasks;
     for (const node of state.nodes) {
       const inputs = state.inputs.filter((item) => item.nodeId === node.nodeId);
       const agent = this.agent(snapshot, node.nodeId);
@@ -1294,9 +1665,13 @@ export class ExecutionEngine {
       this.save(runId, state);
     }
   }
-  private allRecords<K extends 'agent_session' | 'agent_turn'>(kind: K, runId: string) {
+  private allRecords<K extends 'agent_session' | 'agent_turn' | 'task'>(kind: K, runId: string) {
     let cursor: string | undefined;
-    const values: (K extends 'agent_session' ? AgentSession : AgentTurn)[] = [];
+    const values: (K extends 'agent_session'
+      ? AgentSession
+      : K extends 'agent_turn'
+        ? AgentTurn
+        : import('@swarm-studio/domain').Task)[] = [];
     do {
       const page = this.runtime.list(kind, { runId, limit: 200, ...(cursor ? { cursor } : {}) });
       values.push(...(page.items as typeof values));
@@ -1339,7 +1714,9 @@ export class ExecutionEngine {
       if (!['paused', 'waiting_for_input', 'waiting_for_approval'].includes(run.state))
         throw new Error('Run cannot resume from this state');
       const { state, snapshot } = this.load(runId);
-      if (state.approvals.length)
+      if (
+        state.approvals.some((item) => this.runtime.get('approval', item.id)?.state !== 'approved')
+      )
         throw new Error('Pending approvals must be resolved before resume');
       this.updateRun(runId, { state: 'queued' });
       this.schedule(runId, snapshot, state);
@@ -1360,6 +1737,36 @@ export class ExecutionEngine {
       for (const session of this.allRecords('agent_session', runId))
         if (!['completed', 'failed', 'cancelled'].includes(session.state))
           this.session(session.id, 'cancelled');
+      for (const task of this.allRecords('task', runId))
+        if (!['completed', 'failed', 'cancelled'].includes(task.state)) {
+          const current = this.runtime.getVersioned('task', task.id)!;
+          this.runtime.update(
+            'task',
+            { ...task, state: 'cancelled', completionVerdict: null, updatedAt: this.iso() },
+            current.revision,
+          );
+        }
+      const { state } = this.load(runId);
+      for (const pending of state.approvals) {
+        const current = this.runtime.getVersioned('approval', pending.id);
+        if (current && ['pending', 'approved'].includes(current.value.state))
+          this.runtime.update(
+            'approval',
+            {
+              ...current.value,
+              state: 'run_cancelled',
+              decision: {
+                action: 'cancel_run',
+                userId: 'local-user',
+                decidedAt: this.iso(),
+                reason: 'Run cancelled by operator',
+              },
+            },
+            current.revision,
+          );
+      }
+      state.approvals = [];
+      this.save(runId, state);
       if (this.run(runId).state === 'cancelling')
         this.updateRun(runId, { state: 'cancelled', endedAt: this.iso() });
       return this.run(runId);
@@ -1397,9 +1804,15 @@ export class ExecutionEngine {
   }
   activate(
     runId: string,
-    input: { nodeId: string; correlationId: string; idempotencyKey: string },
+    input: {
+      nodeId: string;
+      correlationId: string;
+      idempotencyKey: string;
+      taskId?: string | null;
+    },
   ): SwarmRun {
     IdSchema.parse(input.nodeId);
+    if (input.taskId != null) IdSchema.parse(input.taskId);
     IdSchema.parse(input.correlationId);
     IdSchema.parse(input.idempotencyKey);
     return this.database.transaction(() => {
@@ -1409,11 +1822,27 @@ export class ExecutionEngine {
       const { snapshot, state } = this.load(runId);
       if (!state.nodes.some((node) => node.nodeId === input.nodeId))
         throw new Error('Unknown activation node');
+      if (input.taskId) {
+        const task = this.runtime.get('task', input.taskId);
+        if (
+          !task ||
+          task.runId !== runId ||
+          ![task.assignedAgent, task.requestingIdentity].some(
+            (identity) => identity?.kind === 'agent' && identity.nodeId === input.nodeId,
+          )
+        )
+          throw new Error('Task does not belong to this activation');
+      }
       if (
         !this.queue.recordDelivery(
           runId,
           input.idempotencyKey,
-          json({ kind: 'activation', nodeId: input.nodeId, correlationId: input.correlationId }),
+          json({
+            kind: 'activation',
+            nodeId: input.nodeId,
+            correlationId: input.correlationId,
+            taskId: input.taskId ?? null,
+          }),
           this.iso(),
         )
       )
@@ -1421,6 +1850,8 @@ export class ExecutionEngine {
       state.triggers.push({
         nodeId: input.nodeId,
         correlationId: input.correlationId,
+        taskId: input.taskId ?? null,
+        explicit: true,
         messageIds: [],
       });
       if (['waiting_for_input', 'waiting_for_approval'].includes(run.state))
@@ -1471,7 +1902,8 @@ export class ExecutionEngine {
         },
         record.revision,
       );
-      state.approvals = state.approvals.filter((item) => item.id !== pending.id);
+      if (input.decision === 'reject' || !pending.kind)
+        state.approvals = state.approvals.filter((item) => item.id !== pending.id);
       if (input.decision === 'reject')
         this.fail(
           runId,
@@ -1479,7 +1911,31 @@ export class ExecutionEngine {
           'Human approval rejected the control operation',
           state,
         );
-      else {
+      else if (pending.kind) {
+        this.queue.createJob({
+          id: randomUUID(),
+          runId,
+          sessionId: state.nodes.find((item) => item.nodeId === pending.nodeId)!.sessionId,
+          turnId: null,
+          kind: 'swarm.continuation',
+          payload: json({
+            nodeId: pending.nodeId,
+            correlationId: pending.correlationId,
+            taskId: pending.taskId ?? null,
+            turnId: null,
+            inputs: {},
+            messageIds: [],
+            partial: false,
+            approvalId: pending.id,
+            fingerprint: pending.fingerprint,
+          }),
+          idempotencyKey: `approval:${pending.id}`,
+          availableAt: this.iso(),
+          maxAttempts: 3,
+        });
+        if (['waiting_for_input', 'waiting_for_approval'].includes(run.state))
+          this.updateRun(runId, { state: 'queued' });
+      } else {
         this.runtime.update(
           'approval',
           { ...resolved.value, state: 'consumed', consumedAt: this.iso() },
@@ -1489,6 +1945,7 @@ export class ExecutionEngine {
         const activation: Activation = {
           nodeId: pending.nodeId,
           correlationId: pending.correlationId,
+          taskId: pending.taskId ?? null,
           inputs: pending.inputs,
           messageIds: [],
           turnId: null,
@@ -1544,6 +2001,10 @@ export class ExecutionEngine {
           state,
         );
       } else {
+        this.queue.reconcileInboxTurn(turn.id, {
+          messageIds: (job.payload as unknown as Activation).messageIds,
+          now: this.iso(),
+        });
         this.updateRun(runId, { state: 'queued', failure: null });
         this.commitResult(job, job.payload as unknown as Activation, snapshot, state, {
           outputs: json(input.outputs ?? {}),
@@ -1586,6 +2047,17 @@ export class ExecutionEngine {
         if (terminal(run.state)) return;
         const { snapshot, state } = this.load(job.runId);
         const activation = job.payload as unknown as Activation;
+        if (job.kind === 'swarm.continuation' && job.attempts >= job.maxAttempts) {
+          this.queue.reconcileJob(job.id, this.iso(), 'failed');
+          this.fail(
+            job.runId,
+            'recovery.continuation_limit',
+            'Approval continuation recovery limit exhausted',
+            state,
+          );
+          this.save(job.runId, state);
+          return;
+        }
         if (
           run.state === 'interrupted' &&
           state.diagnostics.some(
@@ -1600,7 +2072,10 @@ export class ExecutionEngine {
           if (turn && ['completed', 'failed', 'cancelled'].includes(turn.state)) return;
         }
         const agent = this.agent(snapshot, activation.nodeId);
-        const safe = !agent || this.executors.get(agent.runtime.runtimeId)?.replaySafety === 'safe';
+        const safe =
+          job.kind === 'swarm.continuation' ||
+          !agent ||
+          this.executors.get(agent.runtime.runtimeId)?.replaySafety === 'safe';
         if (
           safe &&
           job.attempts < job.maxAttempts &&

@@ -35,8 +35,9 @@ Full visualization and SSE reconnect behavior are planned for SWARM-017.
 `outputs` is an object keyed by output port ID. Optional `messages` is an array
 of `{recipientNodeId,type,payload}`; explicit enabled communication channels must
 authorize each message. No arbitrary sender identity is accepted from the runtime.
-Approval-required message channels fail closed until the messaging/approval
-milestones implement their durable decision path.
+SWARM-010 adds exact operation-bound approval continuations for communication.
+Unresolved policy approvals fail closed. See the
+[collaboration guide](AGENT_COLLABORATION.md) for structured actions and review loops.
 
 `delayMs` simulates up to 1,000 ms of work. `failuresBeforeSuccess` simulates up
 to 10 failed attempts; retry settings must allow enough attempts.
