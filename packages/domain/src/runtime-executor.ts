@@ -1,9 +1,16 @@
 import type { PublishedAgentDefinition } from './definitions.js';
-import type { JsonObject, JsonValue, MessageType } from './common.js';
+import type { ExecutionLimits, JsonObject, JsonValue, MessageType } from './common.js';
 import type { MessageEnvelope, Task } from './execution.js';
 import type { OrchestrationAction } from './orchestration-actions.js';
+import type {
+  RuntimeAllowedTool,
+  RuntimeCommunicationDestination,
+  RuntimeManagedSession,
+  RuntimeResultMetadata,
+  RuntimeWorkspaceContext,
+} from './runtime-contracts.js';
 
-/** Minimal execution boundary for SWARM-009; adapters are expanded in SWARM-011. */
+/** Immutable and authorized invocation context assembled by the execution engine. */
 export interface RuntimeInvocation {
   runId: string;
   sessionId: string;
@@ -17,18 +24,24 @@ export interface RuntimeInvocation {
   signal: AbortSignal;
   currentTask: Readonly<Task> | null;
   inbox: { message: MessageEnvelope; taskId: string | null }[];
+  limits: Readonly<ExecutionLimits>;
+  allowedTools: readonly RuntimeAllowedTool[];
+  destinations: readonly RuntimeCommunicationDestination[];
+  workspace: Readonly<RuntimeWorkspaceContext> | null;
+  managedSession: Readonly<RuntimeManagedSession>;
 }
 export interface ProposedRuntimeMessage {
   recipientNodeId: string;
   type: MessageType;
   payload: JsonValue;
 }
-export interface RuntimeResult {
+export interface RuntimeResult extends RuntimeResultMetadata {
   outputs: JsonObject;
-  messages?: ProposedRuntimeMessage[];
+  messages?: ProposedRuntimeMessage[] | undefined;
   completion: 'completed' | 'waiting_for_input';
-  actions?: OrchestrationAction[];
+  actions?: OrchestrationAction[] | undefined;
 }
+/** Legacy minimal boundary for explicit test helpers, never production registration. */
 export interface RuntimeExecutor {
   id: string;
   kind: 'test_demo' | 'external';
@@ -36,3 +49,5 @@ export interface RuntimeExecutor {
   replaySafety: 'safe' | 'uncertain';
   execute(input: RuntimeInvocation): Promise<RuntimeResult>;
 }
+
+export type MinimalRuntimeExecutor = RuntimeExecutor;

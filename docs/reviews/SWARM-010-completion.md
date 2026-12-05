@@ -1,6 +1,6 @@
 # SWARM-010 completion report
 
-Status: implemented and independently accepted; final checkpoint CI/merge pending.
+Status: implemented and independently accepted; merged in PR#11 with passing CI.
 
 ## Implementation
 
@@ -54,7 +54,7 @@ and remediation evidence remain in the reports.
 - `pnpm exec playwright test --workers=1`: **20 tests passed**, 1.6 minutes,
   including actual published collaboration and prior execution/design regressions.
 - Implementation checkpoint `15e53f017eebd6d770d8186775e52c08a11b8015` pushed;
-  final evidence checkpoint/CI/PR merge pending.
+  final7743dc6CI47486285396/47486266397 passed; PR#11 merged as e56580f63715821865dac774e3a946b8c5f4bf6a.
 
 ## Acceptance traceability
 

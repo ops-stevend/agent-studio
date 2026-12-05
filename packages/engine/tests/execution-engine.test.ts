@@ -1,3 +1,4 @@
+import { fixtureAdapter } from './runtime-fixture.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -102,7 +103,7 @@ function fixture(
     ...options.runtime,
   };
   const engine = new ExecutionEngine(db, {
-    executors: [executor],
+    adapters: [fixtureAdapter(executor)],
     ...(options.clock ? { clock: options.clock } : {}),
   });
   const start = (inputs: JsonObject = { input: 'hello' }) =>
@@ -231,7 +232,7 @@ describe('durable execution', () => {
     const f = fixture();
     const run = f.start();
     expect(f.engine.pause(run.id).state).toBe('paused');
-    const engine = new ExecutionEngine(f.db, { executors: [f.executor] });
+    const engine = new ExecutionEngine(f.db, { adapters: [fixtureAdapter(f.executor)] });
     expect((await engine.tick()).claimed).toBe(0);
     expect(engine.getRun(run.id).run.state).toBe('paused');
     expect(engine.resume(run.id).state).toBe('queued');
@@ -240,22 +241,32 @@ describe('durable execution', () => {
   });
   it('drains an in-flight turn before completing a pause, and fences cancellation callbacks', async () => {
     let release!: () => void;
+    let started!: () => void;
+    let entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const f = fixture({
       execute: async () => {
         await new Promise<void>((resolve) => {
           release = resolve;
+          started();
         });
         return { outputs: { out: 'late' }, completion: 'completed' };
       },
     });
     const run = f.start();
     const ticking = f.engine.tick();
+    await entered;
     expect(f.engine.pause(run.id).state).toBe('pausing');
     release();
     await ticking;
     expect(f.engine.getRun(run.id).run.state).toBe('paused');
+    entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const second = f.start();
     const pending = f.engine.tick();
+    await entered;
     expect(f.engine.cancel(second.id).state).toBe('cancelled');
     release();
     await pending;
@@ -526,7 +537,10 @@ describe('durable execution', () => {
       globalConcurrency: 4,
     });
     now += 100;
-    const restarted = new ExecutionEngine(f.db, { executors: [f.executor], clock: () => now });
+    const restarted = new ExecutionEngine(f.db, {
+      adapters: [fixtureAdapter(f.executor)],
+      clock: () => now,
+    });
     expect(restarted.recover()).toEqual({ requeued: 1, interrupted: 0 });
     await drain(restarted);
     expect(restarted.getRun(run.id).run.state).toBe('completed');
@@ -693,7 +707,7 @@ describe('durable execution', () => {
     f.db.close();
     const reopened = openDatabase(path);
     contexts.push(reopened);
-    const engine = new ExecutionEngine(reopened, { executors: [f.executor] });
+    const engine = new ExecutionEngine(reopened, { adapters: [fixtureAdapter(f.executor)] });
     expect(engine.getRun(run.id).run.state).toBe('paused');
     engine.resume(run.id);
     await drain(engine);
@@ -738,6 +752,10 @@ describe('durable execution', () => {
   it('leases and fences a duplicate worker without duplicating logical message delivery', async () => {
     let now = Date.parse(timestamp);
     let release!: () => void;
+    let started!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     let senderCalls = 0;
     const f = fixture({
       clock: () => now,
@@ -772,6 +790,7 @@ describe('durable execution', () => {
         if (++senderCalls === 1)
           await new Promise<void>((resolve) => {
             release = resolve;
+            started();
           });
         return {
           outputs: { out: 'sent' },
@@ -784,8 +803,12 @@ describe('durable execution', () => {
     });
     const run = f.start();
     const oldWorker = f.engine.tick();
+    await entered;
     now += 30_000;
-    const restarted = new ExecutionEngine(f.db, { executors: [f.executor], clock: () => now });
+    const restarted = new ExecutionEngine(f.db, {
+      adapters: [fixtureAdapter(f.executor)],
+      clock: () => now,
+    });
     expect(restarted.recover().requeued).toBe(1);
     await drain(restarted);
     release();

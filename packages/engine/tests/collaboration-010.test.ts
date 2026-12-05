@@ -1,3 +1,4 @@
+import { fixtureAdapter } from './runtime-fixture.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   openDatabase,
@@ -94,7 +95,7 @@ function setup(
     execute,
   };
   const engine = new ExecutionEngine(db, {
-    executors: [executor],
+    adapters: [fixtureAdapter(executor)],
     clock: options.clock ?? (() => Date.parse(timestamp)),
   });
   const run = engine.startRun({ swarm, agents, inputs: {} });
@@ -394,7 +395,7 @@ describe('SWARM-010 collaboration', () => {
       decision: 'approve',
     });
     const restarted = new ExecutionEngine(f.db, {
-      executors: [f.executor],
+      adapters: [fixtureAdapter(f.executor)],
       clock: () => Date.parse(timestamp),
     });
     await drain(restarted);
@@ -564,7 +565,7 @@ describe('SWARM-010 collaboration', () => {
     await f.engine.tick();
     await f.engine.tick();
     const restarted = new ExecutionEngine(f.db, {
-      executors: [f.executor],
+      adapters: [fixtureAdapter(f.executor)],
       clock: () => Date.parse(timestamp),
     });
     await drain(restarted);
@@ -629,7 +630,10 @@ describe('SWARM-010 collaboration', () => {
     });
     expect(lost).not.toBeNull();
     now += 101;
-    const restarted = new ExecutionEngine(f.db, { executors: [f.executor], clock: () => now });
+    const restarted = new ExecutionEngine(f.db, {
+      adapters: [fixtureAdapter(f.executor)],
+      clock: () => now,
+    });
     await drain(restarted);
     expect(senderCalls).toBe(1);
     expect(f.queue.listMessages(f.run.id).items).toHaveLength(1);

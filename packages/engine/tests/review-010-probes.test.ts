@@ -1,3 +1,4 @@
+import { fixtureAdapter } from './runtime-fixture.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   openDatabase,
@@ -103,7 +104,7 @@ function setup(
     execute,
   };
   const engine = new ExecutionEngine(db, {
-    executors: [executor],
+    adapters: [fixtureAdapter(executor)],
     clock: options.clock ?? (() => Date.parse(timestamp)),
   });
   const run = engine.startRun({ swarm, agents, inputs: {} });

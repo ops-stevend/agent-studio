@@ -189,6 +189,20 @@ export class QueueRepository {
       return true;
     });
   }
+  /** Fence synchronous lifecycle/journal effects without completing the leased job. */
+  withLease<T>(lease: JobLease, now: string, effect: () => T): T {
+    now = this.timestamp(now);
+    return this.context.transaction(() => {
+      const job = this.assertLease(lease, now);
+      const run = this.context.sqlite
+        .prepare('SELECT state FROM runs WHERE id = ?')
+        .get(job.runId) as { state: string } | undefined;
+      if (!run || !['running', 'queued', 'pausing'].includes(run.state))
+        throw new ConflictError('Run cannot accept a lifecycle effect');
+      return this.context.transaction(effect);
+    });
+  }
+
   commitLease<T>(lease: JobLease, now: string, effect: () => T): T {
     now = this.timestamp(now);
     return this.context.transaction(() => {
