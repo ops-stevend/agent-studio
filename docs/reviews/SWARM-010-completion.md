@@ -1,6 +1,6 @@
 # SWARM-010 completion report
 
-Status: implementation and independent reviews complete; final browser and delivery gates pending. SWARM-010 is not yet counted accepted in project status.
+Status: implemented and independently accepted; final checkpoint CI/merge pending.
 
 ## Implementation
 
@@ -51,8 +51,10 @@ and remediation evidence remain in the reports.
 - `pnpm build`: passed. Main chunk503.13kB raw (155.92kB gzip) produces the
   standard500kB warning; existing dependency directive warning remains. No warning
   thresholds were raised or suppressed. Lazy execution page9.29kB raw.
-- Complete Chromium suite: pending; new collaboration browser test is included.
-- Branch checkpoint/CI/PR merge: pending.
+- `pnpm exec playwright test --workers=1`: **20 tests passed**, 1.6 minutes,
+  including actual published collaboration and prior execution/design regressions.
+- Implementation checkpoint `15e53f017eebd6d770d8186775e52c08a11b8015` pushed;
+  final evidence checkpoint/CI/PR merge pending.
 
 ## Acceptance traceability
 
@@ -67,8 +69,8 @@ and remediation evidence remain in the reports.
 | Restart retains inbox and history            | Cross-connection/reopen storage probes, interrupted-turn retention and reconciliation |
 | Messages activate only when configured       | Nonactivating FIFO tests and later authorized task-specific manual activation         |
 
-All criteria have tested implementation. Final whole-product checks and browser
-evidence remain gates before acceptance is counted.
+All SWARM-010 acceptance criteria pass local verification and independent review.
+GitHub CI/merge remain delivery gates.
 
 ## Limitations and next specification
 
@@ -86,3 +88,8 @@ trust boundaries apply; this is a single-user host, not multi-tenant isolation.
 
 Next: SWARM-011 runtime adapter framework, preserving these validated action and
 execution boundaries.
+
+Lead inspected the actual browser screenshot:
+[persisted collaboration](assets/swarm-010-collaboration.png). The basic UI
+accurately labels simulated execution and shows actual stored task/message/inbox
+records; full task-board visualization remains SWARM-017.

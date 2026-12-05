@@ -1,6 +1,6 @@
 # ADR 0010: Durable agent collaboration
 
-Status: implementation and independent review in progress (SWARM-010).
+Status: accepted for SWARM-010; final checkpoint CI/merge pending.
 
 ## Decision
 

@@ -9,9 +9,10 @@ SWARM-005 is independently accepted with minor findings and merged in PR#6 with 
 SWARM-006 is independently accepted with minor findings and merged in PR#7 with passing CI.
 SWARM-007 is independently accepted and merged in PR#8 with passing CI.
 SWARM-008 is independently accepted for design-time scope and merged in PR#9 with passing CI.
-SWARM-009 is independently accepted and merged in PR#10 with passing CI. Continuous implementation remains authorized.
+SWARM-009 is independently accepted and merged in PR#10 with passing CI.
+SWARM-010 is implemented and independently accepted; final checkpoint CI/PR delivery pending. Continuous implementation remains authorized.
 
-Implemented: **9/20**. Independently accepted: **9/20**. Completion: **45%**.
+Implemented: **10/20**. Independently accepted: **10/20**. Completion: **50%**.
 
 | Specification | Milestone                             | Implemented | Accepted |
 | ------------- | ------------------------------------- | ----------- | -------- |
@@ -24,7 +25,7 @@ Implemented: **9/20**. Independently accepted: **9/20**. Completion: **45%**.
 | SWARM-007     | Typed connections and control nodes   | Complete    | Accepted |
 | SWARM-008     | Communication policies and validation | Complete    | Accepted |
 | SWARM-009     | Durable execution engine              | Complete    | Accepted |
-| SWARM-010     | Agent messaging and collaboration     | In progress | Pending  |
+| SWARM-010     | Agent messaging and collaboration     | Complete    | Accepted |
 | SWARM-011     | Runtime adapter framework             | Pending     | Pending  |
 | SWARM-012     | OpenAI runtime                        | Pending     | Pending  |
 | SWARM-013     | Codex runtime                         | Pending     | Pending  |
@@ -75,7 +76,8 @@ Implemented: **9/20**. Independently accepted: **9/20**. Completion: **45%**.
 - Independent engine/database-domain/API-UI reviews ACCEPTED. E010-01/02 fixed
   with unchanged probes plus task/default/override/revision isolation tests.
 - Final local verification: 369 unit/integration tests in44files,27.62s;
-  full typecheck/lint/build pass. Complete20-testChromium suite currentlyrunning.
+  20 Chromium tests,1.6m; full typecheck/lint/build pass. Browser screenshot
+  docs/reviews/assets/swarm-010-collaboration.png inspected by lead.
 - Build warnings: mainchunk503.13kB raw (155.92kB gzip), above500kB warning;
   existing dependency directivewarning retained. No thresholds suppressed.
 - New RESTcollaboration2tests pass realpublished5turnloop revision1. Engine95tests
@@ -83,11 +85,12 @@ Implemented: **9/20**. Independently accepted: **9/20**. Completion: **45%**.
 - Rootownsserver/shared/demo/UI/docs; current codefrozen. Initialusage-limit
   interruption recovered; delegates completed domain/database/engine work and
   bounded independent reviews. Allspecs/plans/reports remain repo durablecontext.
-- Gitcheckpoint26f3585 plan pushed; implementation checkpoint next whilebrowser
-  verifies. Plan010, ADR0010, collaborationguide and completionreport saved.
-- Next: finishbrowservisualverification, updateaccurateacceptance, pushcheckpoint,
-  requireCI, ready/mergePR, syncmain anddeletebranch, continueSWARM-011. No010
-  criteria accepted in tracker untilbrowsergate passes.
+- Gitcheckpoint15e53f017eebd6d770d8186775e52c08a11b8015 implementation pushed.
+  Plan010, ADR0010, collaborationguide and completionreport saved. Final evidence
+  checkpoint/PR/CI next.
+- Next: push final evidence checkpoint, require CI, ready/mergePR, syncmain and
+  delete merged branch, then continue SWARM-011. All010criteria locallyverified
+  and independentreviewsaccepted; no liveproviderintegration claimed.
 
 ## Local tooling and authorization
 
