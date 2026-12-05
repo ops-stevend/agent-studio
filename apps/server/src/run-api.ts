@@ -16,9 +16,11 @@ import {
   IdSchema,
   JsonObjectSchema,
   checkJsonBounds,
+  deepFreeze,
   type PublishedAgentDefinition,
 } from '@swarm-studio/domain';
 import type { ExecutionEngine } from '@swarm-studio/engine';
+import type { RuntimeRegistry } from '@swarm-studio/runtimes/registry';
 import { validateSwarmDesign } from '@swarm-studio/shared/swarm-api';
 import {
   StartRunRequestSchema,
@@ -47,6 +49,7 @@ export async function registerRunApi(
   database?: DatabaseContext,
   engine?: ExecutionEngine,
   catalogOverrides?: Partial<AgentCatalog>,
+  registry?: RuntimeRegistry,
 ) {
   await app.register(async (routes) => {
     routes.addHook('onRequest', async (_request, reply) => {
@@ -103,7 +106,7 @@ export async function registerRunApi(
       if (checkJsonBounds(request.body, 1_048_576).length)
         throw new ValidationError('Request exceeds bounds');
       const value = StartRunRequestSchema.parse(request.body);
-      const run = database!.transaction(() => {
+      const prepared = database!.transaction(() => {
         const definitions = new DefinitionRepository(database!);
         const swarm = definitions.getSwarmVersion(value.swarmId, value.versionId);
         const agents: PublishedAgentDefinition[] = [];
@@ -125,8 +128,8 @@ export async function registerRunApi(
           const descriptor = catalog.runtimes.find((item) => item.id === agent.runtime.runtimeId);
           const unsupported =
             !descriptor?.executionAvailable ||
-            agent.runtime.credentialRef !== null ||
-            agent.runtime.workspaceId !== null;
+            agent.runtime.workspaceId !== null ||
+            !registry?.get(agent.runtime.runtimeId);
           if (unsupported)
             diagnostics.push({
               severity: 'error',
@@ -137,8 +140,78 @@ export async function registerRunApi(
         }
         if (diagnostics.some((item) => item.severity === 'error'))
           throw new InvalidExecution(diagnostics);
-        return engine!.startRun({ swarm, agents, inputs: value.inputs });
+        return { swarm, agents, inputs: value.inputs };
       });
+      for (const agent of prepared.agents) {
+        const adapter = registry!.get(agent.runtime.runtimeId)!;
+        if (!registry!.validateConfiguration(adapter.id, agent.runtime).valid)
+          throw new InvalidExecution([
+            {
+              severity: 'error',
+              code: 'runtime.configuration',
+              path: '/agentNodes',
+              message: 'Runtime configuration does not satisfy its registered adapter.',
+            },
+          ]);
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), Math.min(agent.runtime.timeoutMs, 5000));
+        timer.unref();
+        try {
+          const context = {
+            runId: 'preflight',
+            sessionId: 'preflight',
+            agent: deepFreeze(JSON.parse(JSON.stringify(agent))) as PublishedAgentDefinition,
+            signal: abort.signal,
+          };
+          const checks = (async () => {
+            const available = await adapter.checkAvailability(context);
+            if (available.available !== true)
+              throw new InvalidExecution([
+                {
+                  severity: 'error',
+                  code: 'runtime.unavailable',
+                  path: '/agentNodes',
+                  message:
+                    'Runtime prerequisites are unavailable. Check its configured environment.',
+                },
+              ]);
+            const auth = await adapter.checkAuthentication(context);
+            if (!['not_required', 'authenticated'].includes(auth.status))
+              throw new InvalidExecution([
+                {
+                  severity: 'error',
+                  code: 'runtime.authentication',
+                  path: '/agentNodes',
+                  message:
+                    'Runtime authentication is unavailable. Configure its registered credential source.',
+                },
+              ]);
+          })();
+          await Promise.race([
+            checks,
+            new Promise<never>((_resolve, reject) =>
+              abort.signal.addEventListener(
+                'abort',
+                () =>
+                  reject(
+                    new InvalidExecution([
+                      {
+                        severity: 'error',
+                        code: 'runtime.preflight_timeout',
+                        path: '/agentNodes',
+                        message: 'Runtime prerequisite checks timed out.',
+                      },
+                    ]),
+                  ),
+                { once: true },
+              ),
+            ),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      const run = database!.transaction(() => engine!.startRun(prepared));
       return reply.code(201).send(run);
     });
     routes.get('/api/runs', async (request) => {

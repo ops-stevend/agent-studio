@@ -1,3 +1,4 @@
+import { fixtureAdapter } from './runtime-fixture.js';
 import { validateSwarmDesign } from '../../shared/src/swarm-api.js';
 import { afterEach, expect, it } from 'vitest';
 import {
@@ -92,7 +93,7 @@ function fixture(
     ...options.runtime,
   };
   const engine = new ExecutionEngine(db, {
-    executors: [executor],
+    adapters: [fixtureAdapter(executor)],
     ...(options.clock ? { clock: options.clock } : {}),
   });
   const start = (inputs: JsonObject = { input: 'hello' }) =>

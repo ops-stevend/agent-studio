@@ -8,3 +8,4 @@ export * from './configuration.js';
 export * from './backup.js';
 export * from './errors.js';
 export * as databaseSchema from './schema.js';
+export * from './provider-sessions.js';

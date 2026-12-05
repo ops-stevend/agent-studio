@@ -15,7 +15,9 @@ import {
   type JsonValue,
   type PortDefinition,
   type ControlNode,
-  type RuntimeExecutor,
+  type RuntimeAdapter,
+  validateRuntimeResult,
+  validateRuntimeResultMetadata,
   type RuntimeResult,
   type SwarmRun,
   type RunState,
@@ -36,6 +38,8 @@ import { projectConnectionPayload, applyMapping, routePayload } from './flow-ope
 import { evaluateCommunication } from './communication-policy.js';
 import { ActionRejected, applyOrchestrationActions } from './collaboration-actions.js';
 import { RuntimeExecutionError } from './runtime-error.js';
+import { executeRuntimeTurn } from './runtime-turn.js';
+import { RuntimeRegistry } from '@swarm-studio/runtimes/registry';
 import {
   checkpointJson,
   readCheckpoint,
@@ -60,7 +64,7 @@ const json = (value: unknown): JsonObject => JsonObjectSchema.parse(value);
 const objectEntries = (values: [string, JsonValue][]): JsonObject => Object.fromEntries(values);
 
 export interface EngineOptions {
-  executors: readonly RuntimeExecutor[];
+  adapters: readonly RuntimeAdapter[];
   clock?: () => number;
   globalConcurrency?: number;
   leaseMs?: number;
@@ -83,7 +87,8 @@ export class ExecutionEngine {
   private readonly runtime: RuntimeRepository;
   private readonly queue: QueueRepository;
   private readonly store: ExecutionStore;
-  private readonly executors: Map<string, RuntimeExecutor>;
+  private readonly executors: Map<string, RuntimeAdapter>;
+  private readonly registry: RuntimeRegistry;
   private readonly clock: () => number;
   private readonly globalConcurrency: number;
   private readonly leaseMs: number;
@@ -98,8 +103,9 @@ export class ExecutionEngine {
     this.runtime = new RuntimeRepository(database);
     this.queue = new QueueRepository(database);
     this.store = new ExecutionStore(database);
-    this.executors = new Map(options.executors.map((executor) => [executor.id, executor]));
-    if (this.executors.size !== options.executors.length) throw new Error('Duplicate executor ID');
+    const registry = new RuntimeRegistry(options.adapters);
+    this.registry = registry;
+    this.executors = new Map(registry.list().map((adapter) => [adapter.id, adapter]));
     this.clock = options.clock ?? Date.now;
     this.globalConcurrency = options.globalConcurrency ?? 4;
     this.leaseMs = options.leaseMs ?? 30_000;
@@ -239,6 +245,13 @@ export class ExecutionEngine {
       const agent = this.agent(mutableSnapshot, instance.id)!;
       if (!this.executors.has(agent.runtime.runtimeId))
         throw new Error(`Executor unavailable: ${agent.runtime.runtimeId}`);
+      const adapter = this.executors.get(agent.runtime.runtimeId)!;
+      if (!this.registry.validateConfiguration(adapter.id, agent.runtime).valid)
+        throw new Error('Runtime configuration is invalid');
+      if (agent.memory.mode === 'session' && !adapter.metadata.capabilities.persistentSessions)
+        throw new Error('Runtime session persistence is unsupported');
+      if (agent.runtime.workspaceId !== null)
+        throw new Error('Workspace execution requires an enforceable workspace adapter');
       if (agent.tools.length) throw new Error('Tool execution is unavailable before SWARM-014');
       if (
         agent.limits.maxCostUsd !== null ||
@@ -291,6 +304,7 @@ export class ExecutionEngine {
           nodeId: node.id,
           agentVersion: node.definition,
           runtimeId: agent.runtime.runtimeId,
+          adapterVersion: this.executors.get(agent.runtime.runtimeId)!.version,
           state: 'created',
           createdAt: now,
           updatedAt: now,
@@ -626,6 +640,8 @@ export class ExecutionEngine {
     );
     timer.unref();
     let timeout: ReturnType<typeof setTimeout> | undefined;
+    let deadlineExpired = false;
+    let runtimeOutcome: 'known' | 'uncertain' = 'known';
     try {
       const { snapshot } = this.load(lease.job.runId);
       const agent =
@@ -661,8 +677,9 @@ export class ExecutionEngine {
         const executor = this.executors.get(agent.runtime.runtimeId);
         if (!executor || !lease.job.sessionId || !activation.turnId)
           throw new Error('Executor or execution session unavailable');
+        runtimeOutcome = executor.replaySafety === 'safe' ? 'known' : 'uncertain';
         const turn = this.runtime.get('agent_turn', activation.turnId)!;
-        const invocation = executor.execute({
+        const input = {
           runId: lease.job.runId,
           sessionId: lease.job.sessionId,
           turnId: activation.turnId,
@@ -682,22 +699,80 @@ export class ExecutionEngine {
           attempt: lease.job.attempts,
           turnIndex: turn.sequence,
           signal: abort.signal,
-        });
+          limits: deepFreeze(clone(agent.limits)),
+          allowedTools: clone(agent.tools),
+          destinations: snapshot.swarm.communicationChannels
+            .filter((channel) => channel.enabled && channel.senderId === activation.nodeId)
+            .map((channel) => ({
+              nodeId: channel.recipientId,
+              sessionId: this.load(lease.job.runId).state.nodes.find(
+                (node) => node.nodeId === channel.recipientId,
+              )!.sessionId!,
+              messageTypes: [...channel.allowedMessageTypes],
+            })),
+          workspace: null,
+        };
         const remaining = Math.min(
+          agent.runtime.timeoutMs,
           agent.limits.maxDurationMs,
           Date.parse(this.run(lease.job.runId).createdAt) +
             this.run(lease.job.runId).limits.maxDurationMs -
             this.now(),
         );
-        timeout = setTimeout(() => abort.abort(), Math.max(1, remaining));
+        timeout = setTimeout(
+          () => {
+            deadlineExpired = true;
+            abort.abort();
+          },
+          Math.max(1, remaining),
+        );
         timeout.unref();
+        const invocation = executeRuntimeTurn({
+          database: this.database,
+          queue: this.queue,
+          lease,
+          adapter: executor,
+          input,
+          now: () => this.iso(),
+          event: (type, payload) =>
+            this.queue.appendEvent({
+              id: randomUUID(),
+              runId: lease.job.runId,
+              sessionId: lease.job.sessionId,
+              turnId: activation.turnId,
+              taskId: activation.taskId ?? null,
+              correlationId: activation.correlationId,
+              causationId: activation.turnId,
+              type,
+              occurredAt: this.iso(),
+              actor: {
+                kind: 'agent',
+                runId: lease.job.runId,
+                nodeId: activation.nodeId,
+                sessionId: lease.job.sessionId!,
+              },
+              payload,
+            }),
+          usage: (usage) =>
+            this.runtime.createUsage({
+              id: `${lease.job.id}.usage.${lease.job.attempts}`,
+              runId: lease.job.runId,
+              sessionId: lease.job.sessionId,
+              turnId: activation.turnId,
+              toolInvocationId: null,
+              runtimeId: executor.id,
+              ...usage,
+              recordedAt: this.iso(),
+            }),
+        });
         result = await Promise.race([
           invocation,
           new Promise<RuntimeResult>((_resolve, reject) => {
             const cancelled = () =>
               reject(
                 new RuntimeExecutionError('Execution was aborted or timed out', {
-                  code: 'execution.aborted',
+                  code: deadlineExpired ? 'runtime.timeout' : 'execution.aborted',
+                  category: deadlineExpired ? 'timeout' : 'cancelled',
                   retryable: false,
                   outcome: executor.replaySafety === 'safe' ? 'known' : 'uncertain',
                 }),
@@ -721,7 +796,16 @@ export class ExecutionEngine {
       });
       this.database.transaction(() => this.settle(lease.job.runId));
       return true;
-    } catch (error) {
+    } catch (caught) {
+      const error =
+        deadlineExpired && caught instanceof RuntimeExecutionError
+          ? new RuntimeExecutionError('Runtime deadline exhausted.', {
+              code: 'runtime.timeout',
+              category: 'timeout',
+              retryable: false,
+              outcome: runtimeOutcome,
+            })
+          : caught;
       if (this.stopped) return false;
       if (
         error instanceof ConflictError ||
@@ -791,18 +875,46 @@ export class ExecutionEngine {
     state: EngineCheckpoint,
     result: RuntimeResult,
   ): void {
-    const normalized = json(result);
-    if (
-      !['completed', 'waiting_for_input'].includes(String(normalized.completion)) ||
-      !Object.hasOwn(normalized, 'outputs')
-    )
+    let parsed: RuntimeResult;
+    try {
+      parsed = validateRuntimeResult(result);
+    } catch {
       throw new ActionRejected('result.invalid');
-    if (
-      Object.keys(normalized).some(
-        (key) => !['outputs', 'messages', 'completion', 'actions'].includes(key),
+    }
+    const normalized = json(parsed);
+    const { artifacts, summary, usage, providerSessionId, diagnostics } = parsed;
+    const metadata = validateRuntimeResultMetadata({
+      ...(artifacts === undefined ? {} : { artifacts }),
+      ...(summary === undefined ? {} : { summary }),
+      ...(usage === undefined ? {} : { usage }),
+      ...(providerSessionId === undefined ? {} : { providerSessionId }),
+      ...(diagnostics === undefined ? {} : { diagnostics }),
+    });
+    for (const reference of metadata.artifacts ?? []) {
+      const artifact = this.runtime.get('artifact', reference.artifactId);
+      if (
+        !artifact ||
+        artifact.runId !== job.runId ||
+        artifact.checksum !== reference.checksum ||
+        artifact.mimeType !== reference.mimeType ||
+        (artifact.taskId !== null && artifact.taskId !== (activation.taskId ?? null))
       )
-    )
-      throw new ActionRejected('result.invalid');
+        throw new ActionRejected('artifact.unauthorized');
+    }
+    if (Object.keys(metadata).length)
+      this.queue.appendEvent({
+        id: randomUUID(),
+        runId: job.runId,
+        sessionId: job.sessionId,
+        turnId: activation.turnId,
+        taskId: activation.taskId ?? null,
+        correlationId: activation.correlationId,
+        causationId: activation.turnId,
+        type: 'runtime.result',
+        occurredAt: this.iso(),
+        actor: { kind: 'system', componentId: 'runtime-host' },
+        payload: json(metadata),
+      });
     const legacy = normalized.messages ?? [];
     if (!Array.isArray(legacy)) throw new ActionRejected('message.invalid');
     const legacyActions = legacy.map((value) => {
@@ -1330,6 +1442,7 @@ export class ExecutionEngine {
           ? error
           : new RuntimeExecutionError('Execution failed validation or an internal handler', {
               code: 'execution.invalid',
+              category: agent ? 'malformed_output' : 'provider',
               retryable: false,
               outcome: executor?.replaySafety === 'uncertain' ? 'uncertain' : 'known',
             });

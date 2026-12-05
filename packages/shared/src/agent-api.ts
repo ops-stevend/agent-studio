@@ -11,7 +11,7 @@ import {
   validateJsonSchema,
   validatePayload,
 } from '@swarm-studio/domain';
-import { RuntimeDescriptorSchema, type RuntimeDescriptor } from '@swarm-studio/runtimes';
+import { RuntimeDescriptorSchema, type RuntimeDescriptor } from '@swarm-studio/runtimes/metadata';
 import { ToolDescriptorSchema } from '@swarm-studio/tools';
 
 const RevisionSchema = z.number().int().nonnegative();

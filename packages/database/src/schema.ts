@@ -820,3 +820,30 @@ export const rejectedMessages = sqliteTable(
     }).onDelete('restrict'),
   ],
 );
+
+export const providerSessions = sqliteTable(
+  'provider_sessions',
+  {
+    runtimeId: text('runtime_id').notNull(),
+    externalId: text('external_id').notNull(),
+    runId: text('run_id').notNull(),
+    sessionId: text('session_id').notNull(),
+    adapterVersion: text('adapter_version'),
+    status: text('status').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.runtimeId, t.externalId] }),
+    index('provider_sessions_owner').on(t.sessionId, t.createdAt),
+    foreignKey({
+      columns: [t.sessionId, t.runId],
+      foreignColumns: [sessions.id, sessions.runId],
+    }).onDelete('restrict'),
+    check('provider_sessions_external_id_bound', sql`length(${t.externalId}) BETWEEN 1 AND 2048`),
+    check(
+      'provider_sessions_status',
+      sql`${t.status} IN ('active','expired','unavailable','closed')`,
+    ),
+  ],
+);

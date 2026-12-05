@@ -82,7 +82,7 @@ async function fixture(
   let abandonedRunId: string | undefined;
   if (options.abandonedLease) {
     const abandoned = new ExecutionEngine(database, {
-      executors: [new DeterministicDemoRuntime()],
+      adapters: [new DeterministicDemoRuntime()],
     });
     abandonedRunId = abandoned.startRun({
       swarm: definitions.getSwarmVersion('team', 'team-v1'),

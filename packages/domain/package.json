@@ -19,6 +19,18 @@
     "./orchestration-actions": {
       "types": "./dist/orchestration-actions.d.ts",
       "default": "./dist/orchestration-actions.js"
+    },
+    "./runtime-contracts": {
+      "types": "./dist/runtime-contracts.d.ts",
+      "default": "./dist/runtime-contracts.js"
+    },
+    "./runtime-metadata": {
+      "types": "./dist/runtime-metadata.d.ts",
+      "default": "./dist/runtime-metadata.js"
+    },
+    "./runtime-error": {
+      "types": "./dist/runtime-error.d.ts",
+      "default": "./dist/runtime-error.js"
     }
   },
   "types": "./dist/index.d.ts",

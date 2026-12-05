@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PublishedAgentDefinitionSchema,
+  ExecutionLimitsSchema,
   type RuntimeInvocation,
   type JsonObject,
 } from '@swarm-studio/domain';
@@ -20,6 +21,18 @@ function invocation(
     messages: [],
     currentTask: null,
     inbox: [],
+    limits: ExecutionLimitsSchema.parse({}),
+    allowedTools: [],
+    destinations: [],
+    workspace: null,
+    managedSession: {
+      runId: 'run',
+      sessionId: 'session',
+      runtimeId: 'demo',
+      adapterVersion: '1.0.0',
+      externalId: 'demo-test-session',
+      status: 'active',
+    },
     attempt: 1,
     turnIndex: 1,
     signal: new AbortController().signal,

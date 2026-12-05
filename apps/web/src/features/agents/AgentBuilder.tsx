@@ -949,6 +949,21 @@ function RuntimeEditor({
           : (descriptor?.unavailableReason ??
             'This runtime is not registered. Its imported configuration is preserved; execution is unavailable.')}
       </p>
+      {descriptor?.capabilities && (
+        <p className="agent-runtime-notice" aria-label="Runtime capabilities">
+          Adapter v{descriptor.adapterVersion}.{' '}
+          {descriptor.capabilities.streaming ? 'Streaming available.' : 'Streaming unavailable.'}{' '}
+          {descriptor.capabilities.cancellation
+            ? 'Cancellation supported.'
+            : 'Provider cancellation unavailable.'}{' '}
+          {descriptor.capabilities.persistentSessions
+            ? 'Persistent sessions supported.'
+            : 'Persistent sessions unavailable.'}{' '}
+          {descriptor.capabilities.usage
+            ? 'Usage reporting supported.'
+            : 'Usage reporting unavailable.'}
+        </p>
+      )}
       {descriptor?.supports.model && (
         <TextField
           label="Model identifier"
@@ -1115,8 +1130,8 @@ function BehaviorEditor({ form, change }: EditorProps) {
         />
       </div>
       <p className="agent-help">
-        Session and knowledge configuration is stored metadata. Persistent execution and knowledge
-        integrations are not available yet.
+        Session context requires support from the selected runtime. Knowledge integrations are not
+        available yet.
       </p>
       <h3>Execution limits</h3>
       <div className="agent-form-grid">

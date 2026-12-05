@@ -13,7 +13,10 @@ import { registerShellApi } from './shell-api.js';
 import { registerAgentApi } from './agent-api.js';
 import { registerSwarmApi } from './swarm-api.js';
 import type { AgentCatalog } from '@swarm-studio/shared/agent-api';
-import { ExecutionEngine, DeterministicDemoRuntime } from '@swarm-studio/engine';
+import { ExecutionEngine } from '@swarm-studio/engine';
+import { createDefaultRuntimeRegistry } from '@swarm-studio/runtimes/adapters';
+import { RuntimeRegistry } from '@swarm-studio/runtimes/registry';
+import type { RuntimeAdapter } from '@swarm-studio/domain';
 import { registerRunApi } from './run-api.js';
 
 interface AppOptions {
@@ -23,6 +26,7 @@ interface AppOptions {
   staticRoot?: string;
   agentCatalog?: Partial<AgentCatalog>;
   executionWorker?: boolean;
+  runtimeAdapters?: readonly RuntimeAdapter[];
 }
 
 export async function buildApp(options: AppOptions = {}) {
@@ -91,9 +95,33 @@ export async function buildApp(options: AppOptions = {}) {
     return { status: 'ok', service: 'swarm-studio', timestamp: new Date().toISOString() };
   });
 
+  const registry = options.runtimeAdapters
+    ? new RuntimeRegistry(options.runtimeAdapters)
+    : createDefaultRuntimeRegistry();
+  const actual = registry.catalog();
+  const profiles = new Map(
+    actual.filter((runtime) => !registry.get(runtime.id)).map((runtime) => [runtime.id, runtime]),
+  );
+  for (const configured of options.agentCatalog?.runtimes ?? []) {
+    if (registry.get(configured.id)) continue;
+    const { adapterVersion: _version, capabilities: _capabilities, ...profile } = configured;
+    void _version;
+    void _capabilities;
+    profiles.set(profile.id, {
+      ...profile,
+      executionAvailable: false,
+      unavailableReason:
+        profile.unavailableReason?.trim() ||
+        'No executable adapter is registered for this configuration profile.',
+    });
+  }
+  const catalog = {
+    ...options.agentCatalog,
+    runtimes: [...profiles.values(), ...actual.filter((runtime) => registry.get(runtime.id))],
+  };
   const engine = options.database
     ? new ExecutionEngine(options.database, {
-        executors: [new DeterministicDemoRuntime()],
+        adapters: registry.list(),
         globalConcurrency: config.SWARM_EXECUTION_CONCURRENCY,
         leaseMs: config.SWARM_EXECUTION_LEASE_MS,
       })
@@ -131,9 +159,9 @@ export async function buildApp(options: AppOptions = {}) {
       options.database!.close();
     });
   await registerShellApi(app, options.database);
-  await registerAgentApi(app, options.database, options.agentCatalog);
-  await registerSwarmApi(app, options.database, options.agentCatalog);
-  await registerRunApi(app, options.database, engine, options.agentCatalog);
+  await registerAgentApi(app, options.database, catalog);
+  await registerSwarmApi(app, options.database, catalog);
+  await registerRunApi(app, options.database, engine, catalog, registry);
 
   if (options.staticRoot) {
     await access(join(options.staticRoot, 'index.html'));

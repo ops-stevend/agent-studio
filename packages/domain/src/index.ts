@@ -7,3 +7,5 @@ export * from './serialization.js';
 export * from './flow-compatibility.js';
 export * from './runtime-executor.js';
 export * from './orchestration-actions.js';
+export * from './runtime-contracts.js';
+export * from './runtime-error.js';

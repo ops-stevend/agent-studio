@@ -72,11 +72,13 @@ export const AgentSessionSchema = z.strictObject({
   nodeId: IdSchema,
   agentVersion: DefinitionReferenceSchema,
   runtimeId: IdSchema,
+  adapterVersion: z.string().min(1).max(128).nullable().default(null),
   state: AgentSessionStateSchema,
   /** Adapter-owned opaque reference; historical mappings survive provider session expiry. */
   providerSession: z
     .strictObject({
-      externalId: z.string().min(1),
+      externalId: z.string().min(1).max(2048),
+      adapterVersion: z.string().min(1).max(128).optional(),
       status: z.enum(['active', 'expired', 'unavailable', 'closed']),
     })
     .nullable()

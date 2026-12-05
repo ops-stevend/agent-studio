@@ -150,6 +150,10 @@ export class RuntimeRepository {
 
   createSession(input: unknown) {
     const value = parseEntity('agent_session', input);
+    if (value.providerSession !== null)
+      throw new ValidationError(
+        'Provider sessions must be bound through ProviderSessionRepository',
+      );
     this.context.db
       .insert(schema.sessions)
       .values({
@@ -349,7 +353,7 @@ export class RuntimeRepository {
       const next = value as unknown as Record<string, unknown>;
       const immutable: Record<MutableKind, string[]> = {
         swarm_run: ['swarm', 'agentVersions', 'inputs', 'limits'],
-        agent_session: ['nodeId', 'agentVersion', 'runtimeId'],
+        agent_session: ['nodeId', 'agentVersion', 'runtimeId', 'adapterVersion', 'providerSession'],
         agent_turn: [
           'sessionId',
           'nodeId',

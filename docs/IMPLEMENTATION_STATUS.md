@@ -10,7 +10,7 @@ SWARM-006 is independently accepted with minor findings and merged in PR#7 with 
 SWARM-007 is independently accepted and merged in PR#8 with passing CI.
 SWARM-008 is independently accepted for design-time scope and merged in PR#9 with passing CI.
 SWARM-009 is independently accepted and merged in PR#10 with passing CI.
-SWARM-010 is implemented and independently accepted; final checkpoint CI/PR delivery pending. Continuous implementation remains authorized.
+SWARM-010 is independently accepted and merged in PR#11 with passing CI. Continuous implementation remains authorized.
 
 Implemented: **10/20**. Independently accepted: **10/20**. Completion: **50%**.
 
@@ -26,7 +26,7 @@ Implemented: **10/20**. Independently accepted: **10/20**. Completion: **50%**.
 | SWARM-008     | Communication policies and validation | Complete    | Accepted |
 | SWARM-009     | Durable execution engine              | Complete    | Accepted |
 | SWARM-010     | Agent messaging and collaboration     | Complete    | Accepted |
-| SWARM-011     | Runtime adapter framework             | Pending     | Pending  |
+| SWARM-011     | Runtime adapter framework             | In progress | Pending  |
 | SWARM-012     | OpenAI runtime                        | Pending     | Pending  |
 | SWARM-013     | Codex runtime                         | Pending     | Pending  |
 | SWARM-014     | Tool Registry and MCP                 | Pending     | Pending  |
@@ -51,46 +51,46 @@ Implemented: **10/20**. Independently accepted: **10/20**. Completion: **50%**.
 
 ## Current handoff
 
-- Active SWARM-010; branch `feat/swarm-010-collaboration`.
-- SWARM-001–009 accepted and merged PRs#2–#10. Latest merge
-  `b6a4e303a3848b23e84e2ba0b492e41f372d4cd5`; final009 CI
-  47442870101/47442861818 passed for a6b1f5d. Main synchronized and merged
+- Active SWARM-011; branch `feat/swarm-011-runtime-framework`.
+- SWARM-001–010 accepted and merged PRs#2–#11. Latest merge
+  `e56580f63715821865dac774e3a946b8c5f4bf6a`; final010CI
+  47486285396/47486266397 passed for7743dc6. Main synchronized; merged
   local/remote branch removed.
-- Baseline: 314 unit/integration tests in 39 files; 19 Chromium tests;
-  lint/types/build pass. Independent009 engine/database/API reviews accepted.
-- SWARM-010 plan saved in docs/plans/SWARM-010-plan.md. Domain, database and
-  engine delegates have distinct ownership; lead owns demo/runtime metadata,
-  server/shared/API/UI integration, docs, full verification/review and GitHub.
-- Extend existing fenced result commits and checkpoint schema; no scheduler
-  rewrite. Durable activation context must bind currentTask and inbox acceptance
-  order. Model actions cannot choose sender/run/session or approval authority.
-- Task state transitions need repository enforcement; nonactivating messages
-  need later authorized inbox consumption; denied effects need durable audits
-  outside their rolled-back transaction. Approval continuation must not rerun AI.
-- Only simulated demo runtime available. Actual SDK integrations remain012/013.
-- Root alone runs shared builds/browser; never build during Playwright.
-- Implementation now includes strict13actions, legal task transitions, durable
-  inbox sequence/assignment/processing, immutable rejection audit, task-aware
-  engine actions and exact approval continuations. Demo metadata/executor and
-  basic execution UI inspect task/history/inbox/rejection records.
-- Independent engine/database-domain/API-UI reviews ACCEPTED. E010-01/02 fixed
-  with unchanged probes plus task/default/override/revision isolation tests.
-- Final local verification: 369 unit/integration tests in44files,27.62s;
-  20 Chromium tests,1.6m; full typecheck/lint/build pass. Browser screenshot
-  docs/reviews/assets/swarm-010-collaboration.png inspected by lead.
-- Build warnings: mainchunk503.13kB raw (155.92kB gzip), above500kB warning;
-  existing dependency directivewarning retained. No thresholds suppressed.
-- New RESTcollaboration2tests pass realpublished5turnloop revision1. Engine95tests
-  independently rerun; DB/domain56tests; API/demo19tests. No liveAIclaims.
-- Rootownsserver/shared/demo/UI/docs; current codefrozen. Initialusage-limit
-  interruption recovered; delegates completed domain/database/engine work and
-  bounded independent reviews. Allspecs/plans/reports remain repo durablecontext.
-- Gitcheckpoint15e53f017eebd6d770d8186775e52c08a11b8015 implementation pushed.
-  Plan010, ADR0010, collaborationguide and completionreport saved. Final evidence
-  checkpoint/PR/CI next.
-- Next: push final evidence checkpoint, require CI, ready/mergePR, syncmain and
-  delete merged branch, then continue SWARM-011. All010criteria locallyverified
-  and independentreviewsaccepted; no liveproviderintegration claimed.
+- Baseline369unit/integration tests44files27.62s;20Chromium1.6m; full lint/types/
+  build pass. Engine95tests, DB/domain56tests and API/demo19test independent
+  reviews ACCEPTED. E010-01 defaults/task isolation andE010-02 audit fixed.
+- Only deterministic simulated runtime available; actualSDK adapters012/013.
+- Runtime011 plan saved docs/plans/SWARM-011-plan.md. Domain contracts, runtime
+  registry/demo/contracts, and DB session/fence persistence delegated with separate
+  ownership; root integrates engine/server/UI and fixtures plus docs/review/GitHub.
+- Keep strict final result authorization: adding metadata types alone is not enough
+  because commitResult rejects unknown keys. Informational streams cannot route.
+- Session lifecycle must be bounded/fenced from creation onward; exact providerID
+  +adapterversion ownership prevents cross-run state sharing. Invalid/expired
+  persistent refs cannot silently become new threads. No exactly-once claim.
+- Split browser metadata from backend adapter imports before laterSDKs. Minimal
+  executor fixtures need an explicit compatibility helper, not production fallback.
+- Root exclusively runs sharedbuilds/browser; never build during Playwright.
+- Domain78tests, runtime16tests, database56tests passed scopedverification.
+  Newengine19lifecycle cases and11APIcasespass; previousenginefixtures migrated
+  via explicit test-onlyadapterhelper, preservingassertions with asyncstart barriers.
+- HostreviewH011-01 streamedusage loss andH011-02 timeoutclassification remediated;
+  unchanged3probes pass; independentengine117tests accepted. IntegrationI011-01
+  catalogoverride fixed; actualregisteredmetadata wins andunknownprofiles unavailable.
+  IndependentAPI14tests accepted. Contract/storage review subagent quota interrupted;
+  lead independently inspected delegated modules and saved exact scope/limits in
+  docs/reviews/SWARM-011-contracts-storage-review.md. No completed third subagent
+  review is claimed; root glue changes rely on tests and other completed reviews.
+- Runtime registry pins identity/metadata/methods; optionalreasoningSchema projected
+  fromadapter metadata toforms. Full431tests51files31.11s passed before one added
+  cancellation-exception regression (targeted23tests pass). Fulltypes/lint/build
+  passed; final reruns and browser21tests pending. No011criterion accepted yet.
+- Existingcontrolledfixtures nowchange provider response data through closures;
+  registeredmethod identity staysimmutable. Synchronous native cancellation throws
+  are contained so abort dispatch cannot crash thehost.
+- ADR0011 and runtimeadapterguide saved; sourcecheckpoint next.
+- Next: finishindependentreview, fullgatesandbrowser, pushcheckpoint, requireCI,
+  merge/sync/cleanup, continue roadmap.
 
 ## Local tooling and authorization
 
