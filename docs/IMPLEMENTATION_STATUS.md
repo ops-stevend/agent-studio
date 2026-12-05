@@ -9,7 +9,7 @@ SWARM-005 is independently accepted with minor findings and merged in PR#6 with 
 SWARM-006 is independently accepted with minor findings and merged in PR#7 with passing CI.
 SWARM-007 is independently accepted and merged in PR#8 with passing CI.
 SWARM-008 is independently accepted for design-time scope and merged in PR#9 with passing CI.
-SWARM-009 is implemented and independently accepted; final checkpoint CI/PR#10 delivery pending. Continuous implementation remains authorized.
+SWARM-009 is independently accepted and merged in PR#10 with passing CI. Continuous implementation remains authorized.
 
 Implemented: **9/20**. Independently accepted: **9/20**. Completion: **45%**.
 
@@ -24,7 +24,7 @@ Implemented: **9/20**. Independently accepted: **9/20**. Completion: **45%**.
 | SWARM-007     | Typed connections and control nodes   | Complete    | Accepted |
 | SWARM-008     | Communication policies and validation | Complete    | Accepted |
 | SWARM-009     | Durable execution engine              | Complete    | Accepted |
-| SWARM-010     | Agent messaging and collaboration     | Pending     | Pending  |
+| SWARM-010     | Agent messaging and collaboration     | In progress | Pending  |
 | SWARM-011     | Runtime adapter framework             | Pending     | Pending  |
 | SWARM-012     | OpenAI runtime                        | Pending     | Pending  |
 | SWARM-013     | Codex runtime                         | Pending     | Pending  |
@@ -50,33 +50,26 @@ Implemented: **9/20**. Independently accepted: **9/20**. Completion: **45%**.
 
 ## Current handoff
 
-- Active SWARM-009 delivery; branch `feat/swarm-009-engine`, PR#10
-  https://github.com/ops-stevend/agent-studio/pull/10 (draft pending final CI).
-- SWARM-001–008 merged PRs#2–#9; main baseline
-  `d0f2057d8edcb429a0bcb5b36009033b134f279a`.
-- Implementation checkpoint `77db18d16cc284f870b87eec5d692d610860f46b` pushed.
-  Its CI failed the prior single-entry runtime-catalog expectation; fixed test
-  now asserts custom unavailable and demo available. Final fix/evidence push next.
-- Local final verification: 314 unit/integration tests, 39 files, 32.74s;
-  19 Chromium tests, 1.9m; full lint/format/types/build pass.
-- Independent engine, database, API reviews ACCEPTED, reports in docs/reviews/.
-  Fixed repeat recovery, missing dormant required work, unselected router branches,
-  late-expiring startup leases, Unicode idempotency ordering and form labeling.
-- Durable engine uses fenced SQLite leases, full immutable snapshots, correlated
-  checkpoints, bounded activation/jobs, actual terminal evidence and explicit
-  uncertain-outcome reconciliation. One-session FIFO includes retry backoff.
-- Only deterministic simulated demo execution is available. Real AI adapters,
-  tools, usage-dependent budgets and communication approvals remain later work.
-- Basic run page polls actual snapshots; full Mission Control/SSE remains017.
-  Guide docs/EXECUTING_SWARMS.md; ADR0009; completion report and browser PNG saved.
-- Root exclusively runs shared builds and browser checks; never build during
-  Playwright because the watcher restarts.
-- Next: push final fixes/evidence, require passing CI, ready/merge PR#10, sync main,
-  delete merged branch, then save SWARM-010 plan and implement sequentially.
-- Read-only messaging_010_plan agent supplied a focused plan: strict actions,
-  task legal transitions, FIFO durable inbox/processing/assignments, sender binding,
-  rejection audits outside rolled-back effects, atomic approval/message/task
-  scheduling and unresolved-task completion obligations. No010code written yet.
+- Active SWARM-010; branch `feat/swarm-010-collaboration`.
+- SWARM-001–009 accepted and merged PRs#2–#10. Latest merge
+  `b6a4e303a3848b23e84e2ba0b492e41f372d4cd5`; final009 CI
+  47442870101/47442861818 passed for a6b1f5d. Main synchronized and merged
+  local/remote branch removed.
+- Baseline: 314 unit/integration tests in 39 files; 19 Chromium tests;
+  lint/types/build pass. Independent009 engine/database/API reviews accepted.
+- SWARM-010 plan saved in docs/plans/SWARM-010-plan.md. Domain, database and
+  engine delegates have distinct ownership; lead owns demo/runtime metadata,
+  server/shared/API/UI integration, docs, full verification/review and GitHub.
+- Extend existing fenced result commits and checkpoint schema; no scheduler
+  rewrite. Durable activation context must bind currentTask and inbox acceptance
+  order. Model actions cannot choose sender/run/session or approval authority.
+- Task state transitions need repository enforcement; nonactivating messages
+  need later authorized inbox consumption; denied effects need durable audits
+  outside their rolled-back transaction. Approval continuation must not rerun AI.
+- Only simulated demo runtime available. Actual SDK integrations remain012/013.
+- Root alone runs shared builds/browser; never build during Playwright.
+- Next: agree exact action and persistence interfaces, implement010, verify and
+  independently review; push meaningful checkpoints and merge only after CI.
 
 ## Local tooling and authorization
 
