@@ -1,6 +1,6 @@
 # SWARM-009 completion report
 
-Status: implemented and independently accepted; final checkpoint CI/merge pending.
+Status: implemented and independently accepted; merged in PR#10 with passing CI.
 
 ## Implementation and decisions
 
@@ -50,7 +50,7 @@ Main implementation files are database `queue.ts`, `execution-store.ts`, migrati
 - Chromium: `pnpm exec playwright test --workers=1` passed **19 tests**, 1.9 minutes.
   The new run workflow and existing 50-node editor test both passed.
 - GitHub [PR #10](https://github.com/ops-stevend/agent-studio/pull/10): final checkpoint
-  CI and merge pending. Initial implementation CI failed the old catalog-size test;
+  CI runs 47442870101/47442861818 passed; merge b6a4e303a3848b23e84e2ba0b492e41f372d4cd5. Initial implementation CI failed the old catalog-size test;
   the corrected contract test and complete local suite now pass.
 
 ## Acceptance criteria

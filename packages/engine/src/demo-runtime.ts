@@ -68,6 +68,7 @@ export class DeterministicDemoRuntime implements RuntimeExecutor {
       outputs: selected.outputs ?? {},
       messages: selected.messages ?? [],
       completion: selected.completion ?? 'completed',
+      ...(selected.actions === undefined ? {} : { actions: selected.actions }),
     };
   }
 }

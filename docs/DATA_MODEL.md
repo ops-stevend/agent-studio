@@ -280,3 +280,13 @@ JSON checkpoints, and immutable logical delivery receipts. Existing migration
 0000 remains checksummed and unchanged. Snapshot writes validate full published
 content against exact stored definition pins. Lease completion composes checkpoint,
 results, events, and downstream scheduling in one immediate transaction.
+
+## SWARM-010 collaboration records
+
+Migration0002 adds per-recipient acceptance sequences, message-to-task/turn inbox
+associations and immutable rejected-operation audit records. Message envelope
+identity/payload stays immutable while delivery/processing metadata evolves.
+Task state transitions, fixed requester/assignment authority, same-run parents and
+artifacts, optimistic revision and exact bounded revision increments are enforced.
+A backward-compatible nullable submissionSummary records submission/acceptance
+summaries. Runtime invocation carries the exact current task and ordered inbox.

@@ -172,3 +172,11 @@ stored pins and authoritative configuration before writes. The basic run page
 polls bounded REST snapshots; full SSE monitoring remains SWARM-017. See
 [ADR0009](adr/0009-durable-execution.md). Independent reviews accepted this scope; verification and delivery status remain
 in `IMPLEMENTATION_STATUS.md`.
+
+SWARM-010 extends the existing engine with strict structured actions and task-aware
+activation context. Inboxes use durable acceptance sequence, assignments and
+processing status. Task lifecycle/authority and artifact relationships are enforced
+in repositories and action execution. Exact communication approval continuations
+are deterministic internal jobs, not repeated model turns. API/UI inspection uses
+real bounded, paginated records. See [ADR0010](adr/0010-durable-collaboration.md)
+and final verification status before treating this milestone as accepted.

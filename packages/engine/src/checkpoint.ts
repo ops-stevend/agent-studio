@@ -5,6 +5,7 @@ export interface PendingInput {
   nodeId: string;
   portId: string;
   correlationId: string;
+  taskId?: string | null;
   value: JsonValue;
   trigger: boolean;
   required: boolean;
@@ -29,7 +30,13 @@ export interface EngineCheckpoint {
   version: 1;
   inputs: PendingInput[];
   nodes: NodeExecution[];
-  triggers: { nodeId: string; correlationId: string; messageIds: string[] }[];
+  triggers: {
+    nodeId: string;
+    correlationId: string;
+    taskId?: string | null;
+    explicit?: boolean;
+    messageIds: string[];
+  }[];
   outputValues: { nodeId: string; portId: string; value: JsonValue }[];
   end: 'completed' | 'failed' | 'cancelled' | null;
   diagnostics: EngineDiagnostic[];
@@ -42,6 +49,9 @@ export interface EngineCheckpoint {
     inputs: JsonObject;
     deadline: number;
     fingerprint: string;
+    kind?: 'communication' | 'agent_request';
+    taskId?: string | null;
+    operation?: JsonObject;
   }[];
 }
 export function checkpointJson(state: EngineCheckpoint): JsonObject {

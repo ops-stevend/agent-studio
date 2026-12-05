@@ -163,6 +163,7 @@ export async function registerRunApi(
         sessions: repository.list('agent_session', { runId, limit: 200 }).items,
         turns: repository.list('agent_turn', { runId, limit: 200 }).items,
         approvals: repository.list('approval', { runId, limit: 200 }).items,
+        tasks: repository.list('task', { runId, limit: 200 }).items,
         events: new QueueRepository(database!).listEvents(runId, { limit: 200 }).items,
         snapshot: record?.snapshot,
         checkpoint: record?.state,
@@ -182,6 +183,78 @@ export async function registerRunApi(
         ...(query.afterSequence === undefined ? {} : { afterSequence: query.afterSequence }),
       });
     });
+    routes.get('/api/runs/:id/tasks', async (request) => {
+      const runId = id(request.params);
+      requireRun(runId);
+      const query = z
+        .strictObject({
+          limit: z.coerce.number().int().min(1).max(200).optional(),
+          cursor: z.string().max(1024).optional(),
+        })
+        .parse(request.query);
+      return new RuntimeRepository(database!).list('task', {
+        runId,
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+        ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+      });
+    });
+    routes.get('/api/runs/:id/messages', async (request) => {
+      const runId = id(request.params);
+      requireRun(runId);
+      const query = z
+        .strictObject({
+          limit: z.coerce.number().int().min(1).max(200).optional(),
+          sessionId: IdSchema.optional(),
+          afterCreatedAt: z.iso.datetime().optional(),
+          afterId: IdSchema.optional(),
+        })
+        .parse(request.query);
+      if ((query.afterCreatedAt === undefined) !== (query.afterId === undefined))
+        throw new ValidationError('Incomplete cursor');
+      if (query.sessionId) {
+        const session = new RuntimeRepository(database!).get('agent_session', query.sessionId);
+        if (!session || session.runId !== runId) throw new NotFoundError('Session not found');
+      }
+      return new QueueRepository(database!).listMessages(runId, {
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+        ...(query.sessionId === undefined ? {} : { sessionId: query.sessionId }),
+        ...(query.afterCreatedAt === undefined || query.afterId === undefined
+          ? {}
+          : { after: { createdAt: query.afterCreatedAt, id: query.afterId } }),
+      });
+    });
+    routes.get('/api/runs/:id/inbox/:sessionId', async (request) => {
+      const params = z.strictObject({ id: IdSchema, sessionId: IdSchema }).parse(request.params);
+      requireRun(params.id);
+      const session = new RuntimeRepository(database!).get('agent_session', params.sessionId);
+      if (!session || session.runId !== params.id) throw new NotFoundError('Session not found');
+      const query = z
+        .strictObject({
+          limit: z.coerce.number().int().min(1).max(200).optional(),
+          afterSequence: z.coerce.number().int().nonnegative().optional(),
+          includeProcessed: z.enum(['true', 'false']).optional(),
+        })
+        .parse(request.query);
+      return new QueueRepository(database!).listInbox(params.id, params.sessionId, {
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+        ...(query.afterSequence === undefined ? {} : { afterSequence: query.afterSequence }),
+        includeProcessed: query.includeProcessed === 'true',
+      });
+    });
+    routes.get('/api/runs/:id/rejections', async (request) => {
+      const runId = id(request.params);
+      requireRun(runId);
+      const query = z
+        .strictObject({
+          limit: z.coerce.number().int().min(1).max(200).optional(),
+          cursor: z.string().max(1024).optional(),
+        })
+        .parse(request.query);
+      return new QueueRepository(database!).listRejected(runId, {
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+        ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
+      });
+    });
     for (const action of ['pause', 'resume', 'cancel'] as const) {
       routes.post(`/api/runs/:id/${action}`, async (request) => {
         const runId = id(request.params);
@@ -197,7 +270,13 @@ export async function registerRunApi(
     routes.post('/api/runs/:id/activate', async (request) => {
       const runId = id(request.params);
       requireRun(runId);
-      return engine!.activate(runId, ActivateRunNodeRequestSchema.parse(request.body));
+      const value = ActivateRunNodeRequestSchema.parse(request.body);
+      return engine!.activate(runId, {
+        nodeId: value.nodeId,
+        correlationId: value.correlationId,
+        idempotencyKey: value.idempotencyKey,
+        ...(value.taskId === undefined ? {} : { taskId: value.taskId }),
+      });
     });
     routes.post('/api/runs/:id/approvals', async (request) => {
       const runId = id(request.params);

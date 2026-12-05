@@ -174,3 +174,16 @@ Lease generations and expiry fence commits. Cancellation revokes leases before
 later callbacks can route results. Uncertain outcomes require explicit operator
 reconciliation. Human Approval controls bind decisions to their persisted operation
 fingerprint; generic message/tool approval services remain later milestones.
+
+## SWARM-010 action authorization
+
+Strict bounded action proposals reject sender/run/session and approval/verdict
+fields. Engine context supplies identity; message grants remain directional.
+The original task requester reviews, while the assignee submits. Artifact and parent
+references remain scoped to the run. Invalid action effects roll back atomically,
+with a separate durable rejection audit. Completion cannot ignore unresolved tasks.
+Approved message continuations recheck exact operation/session/task/correlation,
+expiry and reserved message budgets before consumption and delivery. They never
+reinvoke the model. Informational human requests do not dispatch tools or grant
+workspace access. Defaults establish typed readiness only in their own authorized
+activation group; task and correlation payloads cannot mix.

@@ -3,7 +3,7 @@
 A local-first platform for creating custom AI agents, assembling visual swarms,
 and executing and monitoring their work through managed runtimes.
 
-**Current scope:** SWARM-001–009 foundation, domain contracts, persistence, application shell,
+**Current scope:** SWARM-001–010 foundation, domain contracts, persistence, application shell,
 custom Agent Builder and Library, and Visual Swarm Studio. SWARM-008 adds communication
 policies and authoritative graph validation.
 The frontend shows real persisted dashboard counts and local API status. Agent/swarm schemas, lifecycle validation,
@@ -45,6 +45,13 @@ control handlers, recovery, and a clearly labeled **simulated deterministic demo
 executor. The basic execution page uses real persisted run state and exposes
 pause/resume/cancel. See [execution guide](docs/EXECUTING_SWARMS.md) and
 [implementation status](docs/IMPLEMENTATION_STATUS.md) for verification and open findings.
+
+SWARM-010 collaboration is implemented and independently accepted. Strict
+structured actions, durable ordered inboxes, task delegation, bounded review and
+revision, operation-bound communication approvals and rejection audits extend the
+same engine. The execution page inspects actual tasks, message history, inboxes
+and rejected operations. See the [collaboration guide](docs/AGENT_COLLABORATION.md)
+and [implementation status](docs/IMPLEMENTATION_STATUS.md) for evidence and gates.
 
 The custom runtime profile remains configuration-only; real OpenAI/Codex adapters
 arrive in SWARM-012/013. The tool catalog is empty. Unknown runtime/tool/workspace/

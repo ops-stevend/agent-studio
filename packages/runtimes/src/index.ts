@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import {
+  OrchestrationActionsSchema,
+  OrchestrationActionsJsonSchema,
+} from '@swarm-studio/domain/orchestration-actions';
+import {
   IdSchema,
   JsonObjectSchema,
   JsonSchemaSchema,
@@ -10,6 +14,7 @@ import {
 } from '@swarm-studio/domain/common';
 
 const demoStepFields = {
+  actions: OrchestrationActionsSchema.optional(),
   outputs: losslessJsonRecordSchema(IdSchema, JsonValueSchema).optional(),
   messages: z
     .array(
@@ -40,6 +45,7 @@ export const DemoRuntimeConfigSchema = JsonObjectSchema.transform((value, ctx) =
 export type DemoRuntimeConfig = z.infer<typeof DemoRuntimeConfigSchema>;
 
 const stepProperties = {
+  actions: OrchestrationActionsJsonSchema,
   outputs: {
     type: 'object',
     propertyNames: { pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$' },

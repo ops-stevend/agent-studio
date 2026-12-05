@@ -7,6 +7,7 @@ import {
   transitionRunState,
   transitionAgentSessionState,
   transitionAgentTurnState,
+  transitionTaskState,
   type EntityByKind,
   type ExecutionIdentity,
 } from '@swarm-studio/domain';
@@ -187,11 +188,47 @@ export class RuntimeRepository {
     return value;
   }
 
-  createTask(input: unknown) {
-    const value = parseEntity('task', input);
+  private validateTask(value: EntityByKind['task']): void {
     this.identity(value.requestingIdentity);
     if (value.assignedAgent) this.identity(value.assignedAgent);
-    for (const finding of value.reviewFindings) this.identity(finding.reviewer);
+    if (value.parentTaskId) {
+      const parent = this.get('task', value.parentTaskId);
+      if (!parent || parent.runId !== value.runId)
+        throw new ValidationError('Parent task must belong to the same run');
+    }
+    for (const reference of value.artifacts) {
+      const artifact = this.get('artifact', reference.artifactId);
+      if (
+        !artifact ||
+        artifact.runId !== value.runId ||
+        (artifact.taskId !== null && artifact.taskId !== value.id) ||
+        artifact.mimeType !== reference.mimeType ||
+        artifact.checksum !== reference.checksum
+      )
+        throw new ValidationError(
+          'Task artifact must match a persisted artifact in the same run and task',
+        );
+    }
+    const findingIds = new Set<string>();
+    for (const finding of value.reviewFindings) {
+      this.identity(finding.reviewer);
+      if (findingIds.has(finding.id)) throw new ValidationError('Duplicate review finding');
+      findingIds.add(finding.id);
+      if (JSON.stringify(finding.reviewer) !== JSON.stringify(value.requestingIdentity))
+        throw new ValidationError('Task reviewer must be the original requester');
+      if (
+        finding.artifactId &&
+        !value.artifacts.some((item) => item.artifactId === finding.artifactId)
+      )
+        throw new ValidationError('Review finding must reference a task artifact');
+    }
+    if (value.revisionCount > value.limits.maxRevisions)
+      throw new ValidationError('Task revision limit exceeded');
+  }
+
+  createTask(input: unknown) {
+    const value = parseEntity('task', input);
+    this.validateTask(value);
     this.context.db
       .insert(schema.tasks)
       .values({
@@ -322,7 +359,14 @@ export class RuntimeRepository {
           'correlationId',
           'causationId',
         ],
-        task: ['parentTaskId'],
+        task: [
+          'parentTaskId',
+          'requestingIdentity',
+          'objective',
+          'requirements',
+          'acceptanceCriteria',
+          'limits',
+        ],
         approval: [
           'taskId',
           'requester',
@@ -347,6 +391,40 @@ export class RuntimeRepository {
         if (JSON.stringify(previous[field]) !== JSON.stringify(next[field]))
           throw new ValidationError(`Cannot modify pinned execution field ${field}`);
       }
+      if (kind === 'task') {
+        const oldTask = parseEntity('task', old.value),
+          newTask = parseEntity('task', value);
+        this.validateTask(newTask);
+        if (
+          newTask.state === 'revision_requested' &&
+          oldTask.state !== newTask.state &&
+          newTask.revisionCount !== oldTask.revisionCount + 1
+        )
+          throw new ValidationError('Revision requests must increment the revision count');
+        for (const finding of oldTask.reviewFindings) {
+          if (
+            !newTask.reviewFindings.some((item) => JSON.stringify(item) === JSON.stringify(finding))
+          )
+            throw new ValidationError('Existing review findings cannot be changed or removed');
+        }
+        if (
+          oldTask.assignedAgent !== null &&
+          JSON.stringify(oldTask.assignedAgent) !== JSON.stringify(newTask.assignedAgent)
+        )
+          throw new ValidationError('Assigned task identity cannot change');
+        if (
+          newTask.revisionCount < oldTask.revisionCount ||
+          newTask.revisionCount > oldTask.revisionCount + 1
+        )
+          throw new ValidationError('Invalid task revision count');
+        if (
+          newTask.revisionCount !== oldTask.revisionCount &&
+          !(oldTask.state === 'awaiting_review' && newTask.state === 'revision_requested')
+        )
+          throw new ValidationError(
+            'Only a review revision request can increment the revision count',
+          );
+      }
       if (previous.state !== next.state) {
         if (kind === 'swarm_run')
           transitionRunState(
@@ -362,6 +440,11 @@ export class RuntimeRepository {
           transitionAgentTurnState(
             parseEntity('agent_turn', old.value).state,
             parseEntity('agent_turn', value).state,
+          );
+        if (kind === 'task')
+          transitionTaskState(
+            parseEntity('task', old.value).state,
+            parseEntity('task', value).state,
           );
       }
       const assignments = ['value = ?', 'state = ?', 'revision = revision + 1'];

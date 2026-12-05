@@ -768,3 +768,55 @@ export const executionDeliveries = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.runId, t.idempotencyKey] })],
 );
+
+export const messageInbox = sqliteTable(
+  'message_inbox',
+  {
+    messageId: text('message_id')
+      .primaryKey()
+      .references(() => messages.id, { onDelete: 'restrict' }),
+    runId: text('run_id').notNull(),
+    recipientSessionId: text('recipient_session_id').notNull(),
+    sequence: integer('sequence').notNull(),
+    taskId: text('task_id'),
+    assignedTurnId: text('assigned_turn_id'),
+  },
+  (t) => [
+    uniqueIndex('message_inbox_recipient_sequence_unique').on(t.recipientSessionId, t.sequence),
+    index('message_inbox_run_recipient_sequence').on(t.runId, t.recipientSessionId, t.sequence),
+    index('message_inbox_turn').on(t.assignedTurnId),
+    foreignKey({
+      columns: [t.recipientSessionId, t.runId],
+      foreignColumns: [sessions.id, sessions.runId],
+    }).onDelete('restrict'),
+    foreignKey({ columns: [t.taskId, t.runId], foreignColumns: [tasks.id, tasks.runId] }).onDelete(
+      'restrict',
+    ),
+    foreignKey({
+      columns: [t.assignedTurnId, t.runId],
+      foreignColumns: [turns.id, turns.runId],
+    }).onDelete('restrict'),
+    check('message_inbox_sequence_positive', sql`${t.sequence}>0`),
+  ],
+);
+export const rejectedMessages = sqliteTable(
+  'rejected_messages',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id')
+      .notNull()
+      .references(() => runs.id, { onDelete: 'restrict' }),
+    senderSessionId: text('sender_session_id').notNull(),
+    recipientNodeId: text('recipient_node_id'),
+    reason: text('reason').notNull(),
+    occurredAt: text('occurred_at').notNull(),
+    value: text('value', { mode: 'json' }).$type<unknown>().notNull(),
+  },
+  (t) => [
+    index('rejected_messages_run_time').on(t.runId, t.occurredAt, t.id),
+    foreignKey({
+      columns: [t.senderSessionId, t.runId],
+      foreignColumns: [sessions.id, sessions.runId],
+    }).onDelete('restrict'),
+  ],
+);

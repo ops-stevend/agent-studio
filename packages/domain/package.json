@@ -15,6 +15,10 @@
     "./lifecycle": {
       "types": "./dist/lifecycle.d.ts",
       "default": "./dist/lifecycle.js"
+    },
+    "./orchestration-actions": {
+      "types": "./dist/orchestration-actions.d.ts",
+      "default": "./dist/orchestration-actions.js"
     }
   },
   "types": "./dist/index.d.ts",

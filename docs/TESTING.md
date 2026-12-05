@@ -156,3 +156,14 @@ Independent review probes cover the corrected completion/recovery defects.
 The browser run page shows persisted results and saves a reviewed screenshot.
 No provider SDK mocks or live AI calls are claimed by this milestone. See
 [completion report](reviews/SWARM-009-completion.md) for commands and limits.
+
+## SWARM-010 evidence
+
+Final local verification passes369unit/integration tests in44files and20Chromium
+tests. A published two-agent simulated team performs five actual durable turns:
+delegate, submit, revise, resubmit, accept. Independent probes reproduce and verify
+fixes for task/default readiness and invalid-transition rejection audits. Storage
+probes cover immutable inbox ordering, fenced processing, rollback and authority.
+Approval tests cover operationbinding, reservations, replay/expiry, crash recovery,
+pause/cancel and no model reexecution. No live provider integration is implied.
+See the [completion report](reviews/SWARM-010-completion.md).
